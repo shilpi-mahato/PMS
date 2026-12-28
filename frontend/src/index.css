@@ -1,0 +1,162 @@
+@import "tailwindcss";
+@import "@heroui/react/styles";
+
+:root {
+  font-family: "Inter", system-ui, "Segoe UI", sans-serif;
+  color: var(--text-primary);
+  background: var(--canvas);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+
+  --font-sans: "Inter", system-ui, "Segoe UI", sans-serif;
+  --text-primary: #252b49;
+  --text-secondary: #536176;
+  --text-muted: #758197;
+  --ink: #252b4a;
+  --muted: var(--text-muted);
+  --teal: #00a78f;
+  --teal-dark: #007f78;
+  --teal-bright: #13c8ad;
+  --line: #e7ebf2;
+  --canvas: #f5f7fb;
+  --surface: #fff;
+  --surface-raised: #fff;
+  --surface-subtle: #f6f8fb;
+  --surface-input: #fbfcfe;
+  --surface-hover: #f1fbf9;
+  --surface-accent: #e8faf6;
+  --surface-success: #f0fbf7;
+  --surface-warning: #fffaf0;
+  --surface-danger: #fff5f5;
+  --text-accent: #007f78;
+  --text-success: #087c68;
+  --text-warning: #836514;
+  --text-danger: #a53d49;
+  --border-success: #bde8dc;
+  --border-danger: #f4c8cb;
+  --border-warning: #f2dfad;
+  --focus-ring: #007f78;
+  --shadow: 0 2px 3px rgb(34 50 80 / 5%), 0 12px 30px rgb(34 50 80 / 3%);
+
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text-primary: #eaf1f8;
+  --text-secondary: #c1ccda;
+  --text-muted: #9cabc0;
+  --ink: #eaf1f8;
+  --muted: var(--text-muted);
+  --teal: #4bd4bd;
+  --teal-dark: #66dfca;
+  --teal-bright: #72ead5;
+  --line: #2b3b51;
+  --canvas: #0b1220;
+  --surface: #121e30;
+  --surface-raised: #19283d;
+  --surface-subtle: #202f45;
+  --surface-input: #0e1929;
+  --surface-hover: #21364a;
+  --surface-accent: #173a37;
+  --surface-success: #173a32;
+  --surface-warning: #3a321e;
+  --surface-danger: #44272d;
+  --text-accent: #a7f3d0;
+  --text-success: #a7f3d0;
+  --text-warning: #fde68a;
+  --text-danger: #fecdd3;
+  --border-success: #2b6555;
+  --border-danger: #76434c;
+  --border-warning: #75602d;
+  --focus-ring: #5eead4;
+  --shadow: 0 2px 4px rgb(0 0 0 / 22%), 0 14px 34px rgb(0 0 0 / 18%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--canvas);
+  color: var(--text-primary);
+  font: 400 14px/1.5 var(--font-sans);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+select {
+  appearance: auto;
+  pointer-events: auto;
+}
+
+select:not(:disabled) {
+  cursor: pointer;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.is-loading:disabled {
+  cursor: wait;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+::selection {
+  color: #fff;
+  background: var(--teal);
+}

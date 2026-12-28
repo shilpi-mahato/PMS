@@ -12,6 +12,13 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByUsername(String username);
 
     @Query(nativeQuery = true, value = """
+            SELECT must_change_password
+            FROM app_user
+            WHERE username = :username
+            """)
+    Boolean mustChangePasswordByUsername(@Param("username") String username);
+
+    @Query(nativeQuery = true, value = """
             SELECT r.role_code
             FROM employee_role_mapping m
             JOIN role_master r ON r.role_id = m.role_id AND r.is_active = TRUE
