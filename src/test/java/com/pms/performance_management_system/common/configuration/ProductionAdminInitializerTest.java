@@ -68,6 +68,16 @@ class ProductionAdminInitializerTest {
                 SELECT COUNT(*) AS n FROM employee
                 WHERE employee_code = 'BOOTSTRAP-HR-001' AND is_appraisal_exempt = TRUE
                 """)).isEqualTo(1);
+        assertThat(db.count("""
+                SELECT COUNT(*) AS n
+                FROM employee e
+                JOIN department d ON d.department_id = e.department_id
+                JOIN designation g ON g.designation_id = e.designation_id
+                                      AND g.department_id = e.department_id
+                WHERE e.employee_code = 'BOOTSTRAP-HR-001'
+                  AND d.department_code = 'HR'
+                  AND g.designation_code = 'HR_MANAGER'
+                """)).isEqualTo(1);
     }
 
     @Test
@@ -155,6 +165,33 @@ class ProductionAdminInitializerTest {
     }
 
     @Test
+    void shouldRejectBlankBootstrapUsername() {
+        environment = bootstrapEnvironment().withProperty("PMS_BOOTSTRAP_ADMIN_USERNAME", "   ");
+        initializer = new ProductionAdminInitializer(db, passwordEncoder, environment);
+
+        assertThatThrownBy(this::runInitializer)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PMS_BOOTSTRAP_ADMIN_USERNAME");
+
+        assertThat(db.count("SELECT COUNT(*) AS n FROM app_user WHERE account_type = 'HUMAN'")).isZero();
+        assertThat(db.count("SELECT COUNT(*) AS n FROM employee")).isZero();
+    }
+
+    @Test
+    void shouldRejectBootstrapUsernameLongerThanColumnLimit() {
+        environment = bootstrapEnvironment().withProperty(
+                "PMS_BOOTSTRAP_ADMIN_USERNAME", "u".repeat(101));
+        initializer = new ProductionAdminInitializer(db, passwordEncoder, environment);
+
+        assertThatThrownBy(this::runInitializer)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PMS_BOOTSTRAP_ADMIN_USERNAME must be non-blank and no longer than 100");
+
+        assertThat(db.count("SELECT COUNT(*) AS n FROM app_user WHERE account_type = 'HUMAN'")).isZero();
+        assertThat(db.count("SELECT COUNT(*) AS n FROM employee")).isZero();
+    }
+
+    @Test
     void shouldNotRegisterDevelopmentSeederWithProductionProfile() {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles("prod");
@@ -163,6 +200,87 @@ class ProductionAdminInitializerTest {
 
             assertThat(context.getBeansOfType(DevDataSeeder.class)).isEmpty();
         }
+    }
+
+    @Test
+    void shouldNotRegisterProductionInitializerOutsideProductionProfile() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().setActiveProfiles("dev");
+            context.register(ProductionAdminInitializer.class);
+            context.refresh();
+
+            assertThat(context.getBeansOfType(ProductionAdminInitializer.class)).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldRejectDuplicateBootstrapUsernameWithoutChangingExistingAccount() {
+        long employeeId = insertEmployee("EXISTING-EMP-001", "Existing", "Person", "existing@example.test");
+        db.update("""
+                INSERT INTO app_user (
+                    username, password_hash, account_type, employee_id, is_enabled, must_change_password
+                ) VALUES ('pms-admin', 'existing-hash', 'HUMAN', ?, TRUE, FALSE)
+                """, employeeId);
+
+        assertThatThrownBy(this::runInitializer)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("bootstrap username is already in use");
+
+        assertThat(db.find("SELECT password_hash FROM app_user WHERE username = 'pms-admin'")
+                .orElseThrow().str("password_hash")).isEqualTo("existing-hash");
+        assertThat(db.count("SELECT COUNT(*) AS n FROM employee")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRejectDuplicateBootstrapEmployeeCodeWithoutCreatingAccount() {
+        insertEmployee("BOOTSTRAP-HR-001", "Existing", "Person", "existing@example.test");
+
+        assertThatThrownBy(this::runInitializer)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("bootstrap employee code is already in use");
+
+        assertThat(db.count("SELECT COUNT(*) AS n FROM app_user WHERE account_type = 'HUMAN'")).isZero();
+        assertThat(db.count("SELECT COUNT(*) AS n FROM employee")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRejectDuplicateBootstrapEmailWithoutCreatingAccount() {
+        insertEmployee("EXISTING-EMP-001", "Existing", "Person", "pms-admin@example.test");
+
+        assertThatThrownBy(this::runInitializer)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("bootstrap employee email is already in use");
+
+        assertThat(db.count("SELECT COUNT(*) AS n FROM app_user WHERE account_type = 'HUMAN'")).isZero();
+        assertThat(db.count("SELECT COUNT(*) AS n FROM employee")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRejectInvalidBootstrapEmailBeforeCreatingRecords() {
+        environment = bootstrapEnvironment().withProperty("PMS_BOOTSTRAP_ADMIN_EMAIL", "not-an-email");
+        initializer = new ProductionAdminInitializer(db, passwordEncoder, environment);
+
+        assertThatThrownBy(this::runInitializer)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PMS_BOOTSTRAP_ADMIN_EMAIL must be a valid email address");
+
+        assertThat(db.count("SELECT COUNT(*) AS n FROM app_user WHERE account_type = 'HUMAN'")).isZero();
+        assertThat(db.count("SELECT COUNT(*) AS n FROM employee")).isZero();
+    }
+
+    @Test
+    void shouldRejectBootstrapPasswordOver72Utf8BytesBeforeCreatingRecords() {
+        environment = bootstrapEnvironment()
+                .withProperty("PMS_BOOTSTRAP_ADMIN_PASSWORD", "\uD83D\uDE00".repeat(19));
+        initializer = new ProductionAdminInitializer(db, passwordEncoder, environment);
+
+        assertThatThrownBy(this::runInitializer)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PMS_BOOTSTRAP_ADMIN_PASSWORD")
+                .hasMessageContaining("72 UTF-8 bytes");
+
+        assertThat(db.count("SELECT COUNT(*) AS n FROM app_user WHERE account_type = 'HUMAN'")).isZero();
+        assertThat(db.count("SELECT COUNT(*) AS n FROM employee")).isZero();
     }
 
     private void runInitializer() {

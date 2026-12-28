@@ -75,4 +75,30 @@ class AuthControllerTest {
 
         verifyNoInteractions(authService);
     }
+
+    @Test
+    void shouldRejectNewPasswordOver72Utf8BytesAtHttpBoundary() throws Exception {
+        String oversized = "\uD83D\uDE00".repeat(19);
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"old-password\",\"newPassword\":\""
+                                + oversized + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.newPassword")
+                        .value("Password must be at least 12 characters and no more than 72 UTF-8 bytes."));
+
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void shouldAcceptPasswordExactly72Utf8BytesAtHttpBoundary() throws Exception {
+        String password = "a".repeat(72);
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"old-password\",\"newPassword\":\""
+                                + password + "\"}"))
+                .andExpect(status().isOk());
+
+        verify(authService).changePassword(null, "old-password", password);
+    }
 }

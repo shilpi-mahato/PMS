@@ -130,8 +130,8 @@ public class AuthService {
         if (!(auth instanceof JwtAuthenticationToken jwtAuth)) {
             throw new BusinessRuleException("A bearer token is required to change the password");
         }
-        if (newPassword == null || newPassword.length() < 12) {
-            throw new BusinessRuleException("The new password must contain at least 12 characters");
+        if (!PasswordPolicy.isValid(newPassword)) {
+            throw new BusinessRuleException(PasswordPolicy.MESSAGE);
         }
         AppUser user = users.findByUsername(jwtAuth.getName())
                 .orElseThrow(() -> new BusinessRuleException("The account is no longer available"));

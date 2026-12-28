@@ -1,8 +1,8 @@
 package com.pms.performance_management_system.common.configuration;
 
+import com.pms.performance_management_system.authentication.PasswordPolicy;
 import com.pms.performance_management_system.common.Db.Db;
 import com.pms.performance_management_system.common.Db.Row;
-import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -28,8 +28,6 @@ public class ProductionAdminInitializer implements ApplicationRunner {
     private static final String FIRST_NAME = "PMS_BOOTSTRAP_ADMIN_FIRST_NAME";
     private static final String LAST_NAME = "PMS_BOOTSTRAP_ADMIN_LAST_NAME";
     private static final String EMAIL = "PMS_BOOTSTRAP_ADMIN_EMAIL";
-    private static final int MIN_PASSWORD_LENGTH = 12;
-    private static final int MAX_BCRYPT_BYTES = 72;
 
     private final Db db;
     private final PasswordEncoder passwordEncoder;
@@ -121,10 +119,8 @@ public class ProductionAdminInitializer implements ApplicationRunner {
         requireLength(firstName, FIRST_NAME, 100);
         requireLength(lastName, LAST_NAME, 100);
         requireLength(email, EMAIL, 255);
-        if (password.length() < MIN_PASSWORD_LENGTH
-                || password.getBytes(StandardCharsets.UTF_8).length > MAX_BCRYPT_BYTES) {
-            throw new IllegalStateException(
-                    BOOTSTRAP_PASSWORD + " must be at least 12 characters and no more than 72 UTF-8 bytes");
+        if (!PasswordPolicy.isValid(password)) {
+            throw new IllegalStateException(BOOTSTRAP_PASSWORD + " " + PasswordPolicy.MESSAGE);
         }
         if (!email.matches("[^\\s@]+@[^\\s@]+")) {
             throw new IllegalStateException(EMAIL + " must be a valid email address");

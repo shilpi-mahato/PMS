@@ -3,7 +3,6 @@ package com.pms.performance_management_system.authentication;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.security.core.Authentication;
@@ -20,7 +19,7 @@ public class AuthController {
 
     public record ChangePasswordBody(
             @NotBlank String currentPassword,
-            @NotBlank @Size(min = 12, max = 200) String newPassword
+            @NotBlank @ValidPassword String newPassword
     ) {
     }
 

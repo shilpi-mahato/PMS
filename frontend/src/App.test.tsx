@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
@@ -92,6 +92,169 @@ describe("application routes", () => {
     expect(
       screen.queryByRole("navigation", { name: "Workspace pages" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("blocks an oversized password before sending a change request", async () => {
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        requests.push(url);
+        if (url.endsWith("/auth/me")) {
+          return new Response(
+            JSON.stringify({ ...currentUser, mustChangePassword: true }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ message: "Unexpected test request" }),
+          { status: 500 },
+        );
+      }),
+    );
+
+    render(<App />);
+
+    await screen.findByRole("heading", {
+      name: "Change your temporary password",
+    });
+    fireEvent.change(screen.getByLabelText("Current password"), {
+      target: { value: "TemporaryPassword1!" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("New password (at least 12 characters)"),
+      { target: { value: "😀".repeat(19) } },
+    );
+    fireEvent.change(screen.getByLabelText("Confirm new password"), {
+      target: { value: "😀".repeat(19) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Password must be at least 12 characters and no more than 72 UTF-8 bytes.",
+    );
+    expect(requests.some((url) => url.endsWith("/auth/change-password"))).toBe(
+      false,
+    );
+    expect(sessionStorage.getItem("pms.access-token")).toBe("test-token");
+  });
+
+  it("clears the temporary token, redirects, and allows a fresh login after password change", async () => {
+    const requests: Array<{
+      url: string;
+      init?: RequestInit;
+      authorization: string | null;
+    }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          requests.push({
+            url,
+            init,
+            authorization: new Headers(init?.headers).get("Authorization"),
+          });
+          if (url.endsWith("/auth/me")) {
+            const authorization = new Headers(init?.headers).get(
+              "Authorization",
+            );
+            const user =
+              authorization === "Bearer replacement-token"
+                ? currentUser
+                : { ...currentUser, mustChangePassword: true };
+            return new Response(JSON.stringify(user), { status: 200 });
+          }
+          if (url.endsWith("/auth/change-password")) {
+            return new Response(null, { status: 204 });
+          }
+          if (url.endsWith("/auth/login")) {
+            const body = JSON.parse(String(init?.body)) as {
+              username: string;
+              password: string;
+            };
+            return body.username === "bootstrap-admin" &&
+              body.password === "NewPassword123!"
+              ? new Response(JSON.stringify({ token: "replacement-token" }), {
+                  status: 200,
+                })
+              : new Response(
+                  JSON.stringify({ message: "Invalid username or password" }),
+                  { status: 401 },
+                );
+          }
+          return new Response(
+            JSON.stringify({ items: [], page: 0, size: 8, total: 0 }),
+            { status: 200 },
+          );
+        },
+      ),
+    );
+
+    render(<App />);
+
+    await screen.findByRole("heading", {
+      name: "Change your temporary password",
+    });
+    fireEvent.change(screen.getByLabelText("Current password"), {
+      target: { value: "TemporaryPassword1!" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("New password (at least 12 characters)"),
+      { target: { value: "NewPassword123!" } },
+    );
+    fireEvent.change(screen.getByLabelText("Confirm new password"), {
+      target: { value: "NewPassword123!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome back" }),
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem("pms.access-token")).toBeNull();
+    expect(
+      requests.find((request) =>
+        request.url.endsWith("/auth/change-password"),
+      )?.authorization,
+    ).toBe("Bearer test-token");
+
+    fireEvent.change(screen.getByLabelText("Username"), {
+      target: { value: "bootstrap-admin" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "NewPassword123!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(
+      await screen.findByText(
+        "Your goals, feedback, and review deadlines—all in one place.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(sessionStorage.getItem("pms.access-token")).toBe(
+        "replacement-token",
+      );
+    });
+    expect(
+      requests.some(
+        (request) =>
+          request.url.endsWith("/auth/me") &&
+          request.authorization === "Bearer replacement-token",
+      ),
+    ).toBe(true);
+    expect(
+      requests.some(
+        (request) =>
+          request.url.endsWith("/auth/login") &&
+          JSON.parse(String(request.init?.body)).password ===
+            "NewPassword123!",
+      ),
+    ).toBe(true);
+    expect(
+      screen.getByRole("navigation", { name: "Workspace pages" }),
+    ).toBeInTheDocument();
   });
 
   it("hides My appraisals for a Director", async () => {

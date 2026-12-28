@@ -50,6 +50,74 @@ class JwtTokenServiceTest {
     }
 
     @Test
+    void rejectsRevocationWhenTokenHasNoId() {
+        Jwt token = Jwt.withTokenValue("signed-token")
+                .header("alg", "HS256")
+                .subject("hr")
+                .expiresAt(Instant.now().plusSeconds(60))
+                .build();
+
+        assertThatThrownBy(() -> service.revoke(token))
+                .isInstanceOf(InvalidBearerTokenException.class)
+                .hasMessage("Token cannot be revoked");
+    }
+
+    @Test
+    void rejectsRevocationWhenTokenHasNoExpiry() {
+        Jwt token = Jwt.withTokenValue("signed-token")
+                .header("alg", "HS256")
+                .subject("hr")
+                .claim("jti", UUID.randomUUID().toString())
+                .build();
+
+        assertThatThrownBy(() -> service.revoke(token))
+                .isInstanceOf(InvalidBearerTokenException.class)
+                .hasMessage("Token cannot be revoked");
+    }
+
+    @Test
+    void rejectsAuthenticationWhenTokenHasNoId() {
+        Jwt token = Jwt.withTokenValue("signed-token")
+                .header("alg", "HS256")
+                .subject("hr")
+                .claim("authorities", List.of("HR_ADMIN"))
+                .build();
+
+        assertThatThrownBy(() -> service.authenticate(token))
+                .isInstanceOf(InvalidBearerTokenException.class)
+                .hasMessage("Token is no longer valid");
+    }
+
+    @Test
+    void rejectsAuthenticationWhenAuthoritiesClaimIsMissing() {
+        Jwt token = Jwt.withTokenValue("signed-token")
+                .header("alg", "HS256")
+                .subject("hr")
+                .claim("jti", UUID.randomUUID().toString())
+                .build();
+
+        assertThatThrownBy(() -> service.authenticate(token))
+                .isInstanceOf(InvalidBearerTokenException.class)
+                .hasMessage("Token is no longer valid");
+    }
+
+    @Test
+    void removesExpiredRevocationsBeforeStoringCurrentTokenRevocation() {
+        String expiredId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO revoked_token VALUES (?, ?)", expiredId, Instant.now().getEpochSecond() - 1);
+        Jwt current = token();
+
+        service.revoke(current);
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM revoked_token WHERE token_id = ?", Integer.class, expiredId))
+                .isZero();
+        assertThatThrownBy(() -> service.authenticate(current))
+                .isInstanceOf(InvalidBearerTokenException.class)
+                .hasMessageContaining("revoked");
+    }
+
+    @Test
     void rejectsTokensAfterAnAuthorityIsRemoved() {
         Jwt token = token();
         assertThat(service.authenticate(token).getAuthorities())

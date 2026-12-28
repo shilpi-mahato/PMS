@@ -54,6 +54,15 @@ export function PasswordChangeForm({
       setError("The new passwords do not match.");
       return;
     }
+    if (
+      Array.from(newPassword).length < 12 ||
+      new TextEncoder().encode(newPassword).length > 72
+    ) {
+      setError(
+        "Password must be at least 12 characters and no more than 72 UTF-8 bytes.",
+      );
+      return;
+    }
     setBusy(true);
     try {
       await changePassword({ currentPassword, newPassword });
@@ -93,8 +102,6 @@ export function PasswordChangeForm({
           autoComplete="new-password"
           value={newPassword}
           onChange={setNewPassword}
-          minLength={12}
-          maxLength={200}
           required
         />
         <PasswordField
@@ -103,8 +110,6 @@ export function PasswordChangeForm({
           autoComplete="new-password"
           value={confirmPassword}
           onChange={setConfirmPassword}
-          minLength={12}
-          maxLength={200}
           required
         />
         <div className="inline-actions">
@@ -250,8 +255,6 @@ function PasswordField({
   autoComplete,
   placeholder,
   required = false,
-  minLength,
-  maxLength,
 }: {
   id: string;
   label: string;
@@ -260,8 +263,6 @@ function PasswordField({
   autoComplete: string;
   placeholder?: string;
   required?: boolean;
-  minLength?: number;
-  maxLength?: number;
 }) {
   const [visible, setVisible] = useState(false);
   const handleChange = (event: ChangeEvent<HTMLInputElement>) =>
@@ -279,8 +280,6 @@ function PasswordField({
           value={value}
           onChange={handleChange}
           required={required}
-          minLength={minLength}
-          maxLength={maxLength}
         />
         <button
           type="button"
