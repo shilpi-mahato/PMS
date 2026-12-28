@@ -29,7 +29,6 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -49,10 +48,6 @@ public class AuthService {
     private final AuditLog audit;
     private final CurrentUser currentUser;
 
-    @Transactional(
-            isolation = Isolation.READ_COMMITTED,
-            noRollbackFor = AuthenticationException.class
-    )
     public LoginResponse login(LoginRequest request) {
         return attemptLogin(request);
     }

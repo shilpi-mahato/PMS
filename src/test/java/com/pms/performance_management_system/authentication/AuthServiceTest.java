@@ -160,6 +160,23 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginRequiresPasswordChangeWhenAccountIsMarkedForFirstLoginChange() {
+        when(authenticationManager.authenticate(any()))
+                .thenReturn(new TestingAuthenticationToken("hr", "temporary", "HR_ADMIN"));
+        when(users.mustChangePasswordByUsername("hr")).thenReturn(true);
+        when(encoder.encode(any())).thenReturn(
+                Jwt.withTokenValue("token").header("alg", "HS256").subject("hr").build());
+
+        authService.login(new LoginRequest("hr", "temporary"));
+
+        ArgumentCaptor<JwtEncoderParameters> params = ArgumentCaptor.forClass(JwtEncoderParameters.class);
+        verify(encoder).encode(params.capture());
+        assertThat(Boolean.TRUE.equals(
+                params.getValue().getClaims().getClaim("password_change_required")
+        )).isTrue();
+    }
+
+    @Test
     void wrongPasswordCreatesNoToken() {
 
         when(authenticationManager.authenticate(any()))

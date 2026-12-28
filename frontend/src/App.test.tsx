@@ -62,6 +62,38 @@ describe("application routes", () => {
     ).toBeInTheDocument();
   });
 
+  it("requires a temporary password change before opening the workspace", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/auth/me")) {
+          return new Response(
+            JSON.stringify({ ...currentUser, mustChangePassword: true }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ message: "Unexpected test request" }),
+          { status: 500 },
+        );
+      }),
+    );
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Change your temporary password",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Current password"),
+    ).toBeRequired();
+    expect(
+      screen.queryByRole("navigation", { name: "Workspace pages" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("hides My appraisals for a Director", async () => {
     vi.stubGlobal(
       "fetch",
