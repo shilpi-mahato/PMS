@@ -1,5 +1,6 @@
 package com.pms.performance_management_system.appraisal.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -17,9 +18,21 @@ import com.pms.performance_management_system.notification.NotificationService;
 import java.time.Clock;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class LaunchServiceTest {
+
+    @Test
+    void requiresTheCeoAsL3ReviewerForLaunch() {
+        LaunchService.Person employee = new LaunchService.Person(
+                20L, "E020", "Employee", 1L, 1L, 21L, 22L, 23L);
+        Map<Long, Boolean> active = Map.of(21L, true, 22L, true, 23L, true);
+
+        assertThat(LaunchService.reviewerProblem(employee, active, Set.of(24L)))
+                .isEqualTo("The L3 reviewer must be the CEO");
+        assertThat(LaunchService.reviewerProblem(employee, active, Set.of(23L))).isNull();
+    }
 
     @Test
     void rejectsASecondLaunchAfterLockingTheCycleRow() {

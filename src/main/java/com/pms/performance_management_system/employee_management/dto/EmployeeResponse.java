@@ -17,6 +17,7 @@ public record EmployeeResponse(
         Long departmentId,
         String departmentName,
         Long designationId,
+        String designationCode,
         String designationName,
         Long managerId,
         String managerName,
@@ -38,6 +39,7 @@ public record EmployeeResponse(
                 employee.getDepartment().getId(),
                 employee.getDepartment().getName(),
                 employee.getDesignation().getId(),
+                employee.getDesignation().getCode(),
                 employee.getDesignation().getName(),
                 employee.getManager() != null
                         ? employee.getManager().getId()

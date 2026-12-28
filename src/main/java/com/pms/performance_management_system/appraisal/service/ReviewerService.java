@@ -126,6 +126,14 @@ public class ReviewerService {
                 throw new BusinessRuleException("Every reviewer must be an active employee");
             }
         }
+        if (db.count("""
+                SELECT COUNT(*) AS n
+                FROM employee e
+                JOIN designation d ON d.designation_id = e.designation_id
+                WHERE e.employee_id = ? AND e.employment_status = 'ACTIVE'
+                  AND d.designation_code = 'DIRECTOR'""", l3) == 0) {
+            throw new BusinessRuleException("The L3 reviewer must be the CEO");
+        }
         long userId = currentUser.userId();
         if ("DRAFT".equals(cycle.str("status"))) {
             if (db.count("SELECT COUNT(*) AS n FROM employee WHERE employee_id = ?", employeeId) == 0) {

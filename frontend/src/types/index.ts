@@ -125,6 +125,7 @@ export interface EmployeeOption {
   employeeCode: string;
   firstName: string;
   lastName: string;
+  designationCode: string;
 }
 
 export interface EmployeeRecord extends EmployeeOption {

@@ -102,6 +102,7 @@ public class AppraisalService {
             throw new BusinessRuleException("Review stage must be L1, L2, or L3");
         }
         long me = currentUser.employeeId();
+        boolean director = currentUser.isDirector();
         String like = likePattern(query);
         String status = stage == null ? null : stage.waitingStatus;
         String from = """
@@ -120,12 +121,12 @@ public class AppraisalService {
                   AND ec.progress_status <> 'RELEASED' AND (
                       (ec.l1_reviewer_id = ? AND ec.progress_status = 'SELF_SUBMITTED')
                    OR (ec.l2_reviewer_id = ? AND ec.progress_status = 'L1_SUBMITTED')
-                   OR (ec.l3_reviewer_id = ? AND ec.progress_status = 'L2_SUBMITTED'))
+                   OR (? = TRUE AND ec.l3_reviewer_id = ? AND ec.progress_status = 'L2_SUBMITTED'))
                   AND (? IS NULL OR ec.progress_status = ?)
                   AND (c.cycle_name LIKE ? ESCAPE '!' OR e.employee_code LIKE ? ESCAPE '!'
                        OR CONCAT(e.first_name, ' ', e.last_name) LIKE ? ESCAPE '!')
                 """;
-        Object[] args = {me, me, me, status, status, like, like, like};
+        Object[] args = {me, me, director, me, status, status, like, like, like};
         long total = db.count("SELECT COUNT(*) AS n " + from, args);
         List<Item> items = db.list("""
                 SELECT ec.employee_cycle_id, ec.progress_status, c.cycle_name, e.employee_code,
@@ -139,7 +140,7 @@ public class AppraisalService {
                            END) AS due_date
                 """ + from + """
                 ORDER BY ec.employee_cycle_id LIMIT ? OFFSET ?""",
-                        me, me, me, status, status, like, like, like, size, (long) page * size)
+                        me, me, director, me, status, status, like, like, like, size, (long) page * size)
                 .stream()
                 .map(r -> item(r, Stage.waitingFor(r.str("progress_status")).orElseThrow()))
                 .toList();
@@ -331,7 +332,9 @@ public class AppraisalService {
 
     /** Answers 404 (not 403) to strangers so that record ids cannot be probed. */
     private Row requireStage(Row ec, Stage stage) {
-        if (ec.num(stage.reviewerColumn) != currentUser.employeeId() || ec.date("removed_at") != null) {
+        if (ec.num(stage.reviewerColumn) != currentUser.employeeId()
+                || ec.date("removed_at") != null
+                || (stage == Stage.L3 && !currentUser.isDirector())) {
             throw EmployeeCycles.notFound();
         }
         return ec;

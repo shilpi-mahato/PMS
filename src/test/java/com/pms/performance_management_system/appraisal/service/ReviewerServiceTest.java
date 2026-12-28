@@ -38,6 +38,7 @@ class ReviewerServiceTest {
                 22L)).thenReturn(1L);
         when(db.count("SELECT COUNT(*) AS n FROM employee WHERE employee_id = ? AND employment_status = 'ACTIVE'",
                 23L)).thenReturn(1L);
+        when(db.count(contains("designation_code = 'DIRECTOR'"), eq(23L))).thenReturn(1L);
         when(db.count(contains("FROM employee WHERE employee_id = ?"), eq(20L))).thenReturn(1L);
         when(currentUser.userId()).thenReturn(9L);
         ReviewerService service = new ReviewerService(
@@ -65,6 +66,29 @@ class ReviewerServiceTest {
         assertThatThrownBy(() -> service.assign(5L, 20L, 21L, 21L, 23L, null))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("three different people");
+
+        verify(db, never()).update(contains("cycle_reviewer_override"), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void shouldRejectANonCeoL3ReviewerBeforeWriting() {
+        Db db = mock(Db.class);
+        when(db.find(contains("FROM performance_cycle"), eq(5L)))
+                .thenReturn(Optional.of(new Row(Map.of("cycle_id", 5L, "status", "DRAFT"))));
+        when(db.count("SELECT COUNT(*) AS n FROM employee WHERE employee_id = ? AND employment_status = 'ACTIVE'",
+                21L)).thenReturn(1L);
+        when(db.count("SELECT COUNT(*) AS n FROM employee WHERE employee_id = ? AND employment_status = 'ACTIVE'",
+                22L)).thenReturn(1L);
+        when(db.count("SELECT COUNT(*) AS n FROM employee WHERE employee_id = ? AND employment_status = 'ACTIVE'",
+                23L)).thenReturn(1L);
+        when(db.count(contains("designation_code = 'DIRECTOR'"), eq(23L))).thenReturn(0L);
+        ReviewerService service = new ReviewerService(
+                db, mock(CurrentUser.class), mock(NotificationService.class), mock(AuditLog.class),
+                Clock.systemUTC());
+
+        assertThatThrownBy(() -> service.assign(5L, 20L, 21L, 22L, 23L, null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The L3 reviewer must be the CEO");
 
         verify(db, never()).update(contains("cycle_reviewer_override"), org.mockito.ArgumentMatchers.any());
     }

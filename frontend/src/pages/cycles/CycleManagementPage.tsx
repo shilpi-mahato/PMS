@@ -938,7 +938,7 @@ function ReviewerAssignmentPanel({
                 />
                 <SortHeader
                   field="l3"
-                  label="Final reviewer"
+                  label="Final reviewer (CEO)"
                   sort={sort}
                   onSort={(field) => toggleSort(setSort, field)}
                 />
@@ -980,6 +980,11 @@ function ReviewerAssignmentPanel({
                             >
                               <option value="">Select reviewer</option>
                               {employees
+                                .filter(
+                                  (employee) =>
+                                    name !== "l3" ||
+                                    employee.designationCode === "DIRECTOR",
+                                )
                                 .filter(
                                   (employee) =>
                                     employee.id !== assignment.employeeId,

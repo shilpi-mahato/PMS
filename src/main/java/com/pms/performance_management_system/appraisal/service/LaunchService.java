@@ -14,9 +14,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -119,8 +121,18 @@ public class LaunchService {
                 WHERE e.employment_status = 'ACTIVE' AND e.is_appraisal_exempt = FALSE
                 ORDER BY e.employee_code""" + lock, cycle.id("cycle_id"));
         Map<Long, Boolean> active = new HashMap<>();
-        db.list("SELECT employee_id, employment_status FROM employee")
-                .forEach(r -> active.put(r.num("employee_id"), "ACTIVE".equals(r.str("employment_status"))));
+        Set<Long> directors = new HashSet<>();
+        db.list("""
+                SELECT e.employee_id, e.employment_status, d.designation_code
+                FROM employee e
+                LEFT JOIN designation d ON d.designation_id = e.designation_id""")
+                .forEach(r -> {
+                    long employeeId = r.num("employee_id");
+                    active.put(employeeId, "ACTIVE".equals(r.str("employment_status")));
+                    if ("DIRECTOR".equals(r.str("designation_code"))) {
+                        directors.add(employeeId);
+                    }
+                });
 
         Map<Long, String> mappingProblems = new HashMap<>();
         Plan plan = new Plan(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
@@ -131,7 +143,7 @@ public class LaunchService {
                 plan.skipped().add(issue(p, "Joined less than " + MIN_TENURE_DAYS + " days before cycle end"));
                 continue;
             }
-            String problem = reviewerProblem(p, active);
+            String problem = reviewerProblem(p, active, directors);
             if (problem == null) {
                 problem = mappingProblems.computeIfAbsent(p.designationId(), this::mappingProblem);
                 problem = problem.isEmpty() ? null : problem;
@@ -149,7 +161,7 @@ public class LaunchService {
         return new Issue(p.employeeId(), p.code(), p.name(), reason);
     }
 
-    static String reviewerProblem(Person p, Map<Long, Boolean> active) {
+    static String reviewerProblem(Person p, Map<Long, Boolean> active, Set<Long> directors) {
         List<Long> chain = java.util.Arrays.asList(p.l1(), p.l2(), p.l3());
         if (chain.stream().anyMatch(Objects::isNull)) {
             return "L1, L2 and L3 reviewers are all required";
@@ -157,7 +169,10 @@ public class LaunchService {
         if (chain.stream().distinct().count() != 3 || chain.contains(p.employeeId())) {
             return "Reviewers must be three different people, not the employee";
         }
-        return chain.stream().allMatch(id -> active.getOrDefault(id, false)) ? null : "A reviewer is inactive";
+        if (!chain.stream().allMatch(id -> active.getOrDefault(id, false))) {
+            return "A reviewer is inactive";
+        }
+        return directors.contains(p.l3()) ? null : "The L3 reviewer must be the CEO";
     }
 
     /** Returns an empty string when the designation mapping can be launched. */

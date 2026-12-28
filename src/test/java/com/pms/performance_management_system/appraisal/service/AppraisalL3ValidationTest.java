@@ -2,7 +2,6 @@ package com.pms.performance_management_system.appraisal.service;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -20,7 +19,7 @@ import com.pms.performance_management_system.common.Db.Db;
 import com.pms.performance_management_system.common.Db.Row;
 import com.pms.performance_management_system.common.audit.AuditLog;
 import com.pms.performance_management_system.common.exception_handling.BusinessRuleException;
-import com.pms.performance_management_system.common.exception_handling.BusinessRuleException;
+import com.pms.performance_management_system.common.exception_handling.ResourceNotFoundException;
 import com.pms.performance_management_system.common.security.CurrentUser;
 import com.pms.performance_management_system.notification.NotificationService;
 import java.io.ByteArrayInputStream;
@@ -37,9 +36,49 @@ import java.util.ArrayList;
 import java.util.stream.IntStream;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 
 class AppraisalL3ValidationTest {
+
+    @Test
+    void nonDirectorCannotOpenAnAssignedL3Review() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        AppraisalService service = service(db, employeeCycles, currentUser);
+        Row employeeCycle = new Row(Map.of(
+                "employee_cycle_id", 12L,
+                "l3_reviewer_id", 8L
+        ));
+        when(employeeCycles.get(12L)).thenReturn(employeeCycle);
+        when(currentUser.employeeId()).thenReturn(8L);
+        when(currentUser.isDirector()).thenReturn(false);
+
+        assertThatThrownBy(() -> service.review(12L, Stage.L3))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Appraisal not found");
+
+        verifyNoInteractions(db);
+    }
+
+    @Test
+    void nonDirectorDoesNotReceivePendingL3Reviews() {
+        Db db = mock(Db.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        AppraisalService service = service(db, mock(EmployeeCycles.class), currentUser);
+        when(currentUser.employeeId()).thenReturn(8L);
+        when(currentUser.isDirector()).thenReturn(false);
+        when(db.count(contains("ec.l3_reviewer_id = ?"), any(Object[].class))).thenReturn(0L);
+        when(db.list(contains("ec.l3_reviewer_id = ?"), any(Object[].class))).thenReturn(List.of());
+
+        var result = service.pendingReviews("", null, 0, 20);
+        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+
+        assertThat(result.total()).isZero();
+        verify(db).count(contains("? = TRUE AND ec.l3_reviewer_id = ?"), args.capture());
+        assertThat(args.getValue()).containsSubsequence(8L, 8L, false, 8L);
+    }
 
     @Test
     void myAppraisalsBuildsItemsFromThePagedRows() {
