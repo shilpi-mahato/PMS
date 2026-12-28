@@ -67,3 +67,4 @@ remains enforced by the backend.
 Create local test accounts through the HR User Accounts screen or use the
 development seed data in the backend. Do not copy development credentials into
 production configuration or commit passwords to this repository.
+Deployment configuration verified.
