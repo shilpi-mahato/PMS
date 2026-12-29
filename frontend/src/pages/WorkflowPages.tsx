@@ -9,3 +9,4 @@ export { ReportsPage } from "@/pages/reports/ReportsPage";
 export { EmployeeDirectoryPage } from "@/pages/employees/EmployeeDirectoryPage";
 export { UserAdministrationPage } from "@/pages/users/UserAdministrationPage";
 export { NotificationsPage } from "@/pages/notifications/NotificationsPage";
+export { AccessControlPage } from "@/pages/access-control/AccessControlPage";

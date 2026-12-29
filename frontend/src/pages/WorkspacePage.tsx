@@ -22,6 +22,7 @@ import {
   AuditHistoryPage,
   ReportsPage,
   UserAdministrationPage,
+  AccessControlPage,
 } from "@/pages/WorkflowPages";
 import { displayName } from "@/lib/userDisplay";
 import {
@@ -265,6 +266,9 @@ export function WorkspacePage({
       {page === "accounts" && (
         <UserAdministrationPage authorities={user.authorities} />
       )}
+      {page === "access-control" && (
+        <AccessControlPage authorities={user.authorities} />
+      )}
     </>
   );
 }
@@ -449,6 +453,7 @@ function pageTitle(page: PageId) {
     notifications: "Notifications",
     audit: "Audit history",
     accounts: "User accounts",
+    "access-control": "Access control",
   }[page];
 }
 
@@ -471,6 +476,8 @@ function pageSubtitle(page: PageId, isHr: boolean) {
     return "Review a traceable history of performance workflow changes.";
   if (page === "accounts")
     return "Create accounts, assign roles, disable access, and reset passwords.";
+  if (page === "access-control")
+    return "Manage employees, roles, resources, and application permissions.";
   return isHr
     ? "Manage performance cycles and support your teams."
     : "Track your goals, feedback, and review progress.";

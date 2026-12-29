@@ -25,6 +25,7 @@ The current application includes:
 - Department KPI categories and KPIs, including activation/deactivation.
 - KPI mapping to employee designations, with category weightage validation.
 - Employee and user administration.
+- Access Control management for employee role assignments, roles, resources, and permission mappings.
 - Cycle creation, launch preview, launch, progress, deadline extension, reopen, release, and close.
 - Self review and sequential L1, L2, and L3 evaluations.
 - Optional additional KPI requests and reviewer decisions.
@@ -147,7 +148,7 @@ Email messages are queued in the database. Real delivery requires `MAIL_ENABLED=
 
 There is no checked-in `application-prod.properties`; Railway should set `SPRING_PROFILES_ACTIVE=prod`. The prod-only first-admin initializer needs the `PMS_BOOTSTRAP_ADMIN_*` values only when no enabled human account with the `HR_ADMIN` role exists. It validates settings before writes, then takes an InnoDB row lock on the unique `HR_ADMIN` role row with `SELECT ... FOR UPDATE`, rechecks for an admin, and creates the employee, user, and role mapping in one transaction. This serializes simultaneous Railway replicas without relying on `SYSTEM_JOB`. It creates the HR employee record required by the schema, uses the seeded HR department and `HR_MANAGER` designation, and marks the employee exempt from appraisal. The initial password must be at least 12 characters and no more than 72 UTF-8 bytes. The new account must change its password at first login. After confirming the account works, remove the bootstrap password variable from Railway; subsequent restarts are no-ops while an enabled HR administrator remains.
 
-The database has no `ADMIN` account type. Human sign-in accounts use `account_type=HUMAN`; administrator access is granted through the `HR_ADMIN` role in `employee_role_mapping`.
+The Database has no `ADMIN` account type. Human sign-in accounts use `account_type=HUMAN`; administrator access is granted through the `HR_ADMIN` role in `employee_role_mapping`.
 
 ## Roles and application areas
 
@@ -160,7 +161,9 @@ Access is controlled by backend authorities and record ownership/assignment chec
 | Assigned reviewer | Reviews assigned employees at the active stage; eligible reviewers can decide additional KPI requests |
 | Director / CEO | Is not an appraisal subject; may review only at L3. “My appraisals” is hidden and blocked by the backend. |
 
-Frontend areas include Dashboard, My appraisals, My reviews, Performance cycles, KPI library, Designation mapping, Reports, Employees, Users, Notifications, and Audit history. Available navigation depends on the signed-in user's authorities.
+Frontend areas include Dashboard, My appraisals, My reviews, Performance cycles, KPI library, Designation mapping, Reports, Employees, Users, Notifications, Audit history, and HR-only Access Control. Available navigation depends on the signed-in user's authorities.
+
+The seeded company roles are `HR_ADMIN` and `EMPLOYEE`. L1/L2/L3 are appraisal stages and reviewer assignments, not permanent RBAC roles. The Access Control screen reuses `role_master`, `resource_master`, `permission_master`, `role_resource_permission`, and `employee_role_mapping`; no parallel authorization tables are created. HR management routes require both the `HR_ADMIN` authority and the corresponding `ACCESS_CONTROL:VIEW`, `CREATE`, or `EDIT` permission.
 
 ## Business workflows
 
@@ -231,7 +234,29 @@ Base URL: `http://localhost:8080/api/v1`. Login is public; protected APIs use a 
 | Reports | `/reports/scores`, `/reports/distribution`, `/reports/appraisals/{id}`, `/reports/scores/export` |
 | Notifications | `/notifications`, `/notifications/{id}/read` |
 | User administration | `/users`, `/users/roles`, `/users/{id}`, `/users/{id}/reset-password` |
+| Access Control | `/access-control/roles`, `/access-control/resources`, `/access-control/roles/{roleId}/permissions`, `/access-control/employees/{employeeId}/roles` |
 | Audit | `/audit` |
+
+### Access Control API
+
+All endpoints below are restricted to authenticated `HR_ADMIN` users with the matching `ACCESS_CONTROL` permission. List endpoints accept `q`, `page`, and `size` (maximum size 100). Creates return HTTP 201; successful updates return HTTP 200. Validation, duplicate records, missing IDs, and business safeguards use the centralized API error response.
+
+| Method | Endpoint | Required access | Purpose |
+|---|---|---|---|
+| GET | `/access-control/roles` | `ACCESS_CONTROL:VIEW` | Search/paginate roles and show active employee counts |
+| POST | `/access-control/roles` | `ACCESS_CONTROL:CREATE` | Create a role with a unique code and name |
+| PUT | `/access-control/roles/{id}` | `ACCESS_CONTROL:EDIT` | Update a role name and description |
+| PUT | `/access-control/roles/{id}/active` | `ACCESS_CONTROL:EDIT` | Activate/deactivate a non-system role |
+| GET | `/access-control/resources` | `ACCESS_CONTROL:VIEW` | Search/paginate resources and show associated permissions |
+| POST | `/access-control/resources` | `ACCESS_CONTROL:CREATE` | Register a resource with a unique code, name, and route |
+| PUT | `/access-control/resources/{id}` | `ACCESS_CONTROL:EDIT` | Update resource details |
+| PUT | `/access-control/resources/{id}/active` | `ACCESS_CONTROL:EDIT` | Activate/deactivate a non-system resource |
+| GET | `/access-control/roles/{roleId}/permissions` | `ACCESS_CONTROL:VIEW` | Read a role's resource/permission matrix |
+| PUT | `/access-control/roles/{roleId}/permissions` | `ACCESS_CONTROL:EDIT` | Replace a role's active permission grants transactionally |
+| GET | `/access-control/employees/{employeeId}/roles` | `ACCESS_CONTROL:VIEW` | Read employee role assignments |
+| PUT | `/access-control/employees/{employeeId}/roles` | `ACCESS_CONTROL:EDIT` | Replace employee role assignments |
+
+Permission updates lock the role row and referenced resource/permission rows in stable ID order. Employee role updates lock the employee and linked account, and the HR administrator role lock protects the last-enabled-admin invariant. The service rejects duplicate mappings, unknown/inactive grants, and removal of the final enabled human `HR_ADMIN`. System-critical roles/resources cannot be deactivated; records are never physically deleted. Mutations are audit logged.
 
 Reviewer import/export uses the cycle reviewer routes; imports accept a multipart file. Check controller DTOs for required columns and accepted formats.
 
@@ -241,7 +266,7 @@ The Postman collection is at `src/PMI_postman_collection.json`. **Before sharing
 
 ## Data and migrations
 
-Flyway migrations live in `src/main/resources/db/migration` and are applied in version order. Current source contains migrations V1 through V23, covering master data, KPI setup, cycles, evaluations, RBAC, L3, audit/workflow support, accounts, login attempts, and additional KPI scoring. Never edit a migration that has already been applied to a shared database; add a new versioned migration for schema changes.
+Flyway migrations live in `src/main/resources/db/migration` and are applied in version order. Current source contains migrations V1 through V24, covering master data, KPI setup, cycles, evaluations, RBAC, L3, audit/workflow support, accounts, login attempts, and additional KPI scoring. V24 adds the system-resource safeguard and completes Dashboard/Notifications RBAC reference data. Never edit a migration that has already been applied to a shared database; add a new versioned migration for schema changes.
 
 Major logical data groups:
 
@@ -256,6 +281,9 @@ The precise schema—including foreign keys, checks, indexes, and audit fields�
 ## Security, audit, and notifications
 
 - JWT bearer authentication is stateless; the signing secret and CORS origin are externalized.
+- JWT authentication reloads current role and permission authorities from the database, so role/resource permission changes are reflected on subsequent requests without an application restart.
+- Access Control APIs require `HR_ADMIN` plus the corresponding `ACCESS_CONTROL:*` permission; frontend route guards are supplemental only.
+- Notification list/read APIs enforce `NOTIFICATIONS:VIEW` and `NOTIFICATIONS:EDIT` and remain scoped to the signed-in user's own inbox.
 - BCrypt is used for password encoding.
 - Controllers apply authority checks; services check ownership and reviewer assignment.
 - Logout revokes the token; password-change and administrative reset flows are supported.

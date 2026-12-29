@@ -3,6 +3,161 @@
   gap: 18px;
 }
 
+.access-control-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.access-control-tab {
+  flex: 0 0 auto;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 11px 14px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.access-control-tab:hover,
+.access-control-tab.selected {
+  color: var(--text-accent);
+}
+
+.access-control-tab.selected {
+  border-bottom-color: var(--text-accent);
+  font-weight: 700;
+}
+
+.access-control-panel {
+  min-width: 0;
+}
+
+.access-control-columns {
+  grid-template-columns: minmax(260px, 0.7fr) minmax(0, 1.6fr);
+}
+
+.access-control-form {
+  display: grid;
+  gap: 13px;
+}
+
+.access-control-form label,
+.access-control-panel label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.access-control-form input,
+.access-control-form textarea,
+.access-control-panel select,
+.access-control-panel .search-input {
+  min-width: 0;
+}
+
+.access-control-form textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+
+.access-control-list-heading {
+  align-items: flex-start;
+}
+
+.access-role-options,
+.access-permission-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 9px;
+  margin-bottom: 16px;
+}
+
+.access-role-option {
+  display: flex !important;
+  grid-template-columns: auto 1fr;
+  align-items: flex-start;
+  gap: 9px !important;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  cursor: pointer;
+}
+
+.access-role-option input,
+.access-checkbox-label input {
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
+  accent-color: var(--text-accent);
+}
+
+.access-role-option span {
+  display: grid;
+  gap: 3px;
+}
+
+.access-role-option strong {
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.access-role-option small {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.access-checkbox-label {
+  display: flex !important;
+  align-items: center;
+  gap: 8px !important;
+}
+
+.access-permission-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 12px;
+}
+
+.access-permission-resource {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.access-permission-resource h3 {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.access-permission-resource > div:first-child > small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.access-permission-options {
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  margin: 13px 0 0;
+}
+
+.access-control-panel .inline-actions label {
+  min-width: 180px;
+}
+
+@media (max-width: 900px) {
+  .access-control-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
 .workflow-columns {
   display: grid;
   grid-template-columns: minmax(270px, 0.75fr) minmax(0, 1.8fr);

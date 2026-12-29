@@ -22,6 +22,7 @@ import {
   NotificationIcon,
   PersonIcon,
   ReviewIcon,
+  ShieldIcon,
 } from "@/components/icons/AppIcons";
 import { PasswordChangeForm } from "@/components/auth/AuthPages";
 
@@ -29,6 +30,7 @@ const navigation: {
   id: PageId;
   label: string;
   authority?: string;
+  role?: string;
   icon: ReactNode;
 }[] = [
   { id: "overview", label: "Dashboard", icon: <HomeIcon /> },
@@ -72,9 +74,15 @@ const navigation: {
     id: "employees",
     label: "Employees",
     authority: "EMPLOYEE:VIEW",
+    role: "HR_ADMIN",
     icon: <PersonIcon />,
   },
-  { id: "notifications", label: "Notifications", icon: <NotificationIcon /> },
+  {
+    id: "notifications",
+    label: "Notifications",
+    authority: "NOTIFICATIONS:VIEW",
+    icon: <NotificationIcon />,
+  },
   {
     id: "audit",
     label: "Audit history",
@@ -85,7 +93,15 @@ const navigation: {
     id: "accounts",
     label: "User accounts",
     authority: "USER_ADMIN:VIEW",
+    role: "HR_ADMIN",
     icon: <PersonIcon />,
+  },
+  {
+    id: "access-control",
+    label: "Access control",
+    authority: "ACCESS_CONTROL:VIEW",
+    role: "HR_ADMIN",
+    icon: <ShieldIcon />,
   },
 ];
 function pageFromPath(pathname: string): PageId | null {
@@ -116,6 +132,7 @@ export function AppLayout({
   const availableNavigation = navigation.filter(
     (item) =>
       (!item.authority || user.authorities.includes(item.authority)) &&
+      (!item.role || user.authorities.includes(item.role)) &&
       !(item.id === "appraisals" && user.director),
   );
   const sidebarNavigationRef = useRef<HTMLElement | null>(null);

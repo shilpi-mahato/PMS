@@ -43,13 +43,13 @@ public class UserAdministrationController {
     private final UserAdministrationService users;
 
     @GetMapping("/roles")
-    @PreAuthorize("hasAuthority('USER_ADMIN:VIEW')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('USER_ADMIN:VIEW')")
     public List<UserAdministrationService.RoleOption> roles() {
         return users.roles();
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('USER_ADMIN:VIEW')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('USER_ADMIN:VIEW')")
     public PageResponse<UserAdministrationService.Account> list(
             @RequestParam(defaultValue = "") String q,
             @RequestParam(required = false) Boolean enabled,
@@ -62,13 +62,13 @@ public class UserAdministrationController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('USER_ADMIN:CREATE')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('USER_ADMIN:CREATE')")
     public UserAdministrationService.CreatedAccount create(@Valid @RequestBody CreateBody body) {
         return users.create(body.employeeId(), body.username(), body.roles());
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('USER_ADMIN:EDIT')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('USER_ADMIN:EDIT')")
     public UserAdministrationService.Account update(
             @PathVariable long id,
             @Valid @RequestBody UpdateBody body
@@ -77,7 +77,7 @@ public class UserAdministrationController {
     }
 
     @PostMapping("/{id}/reset-password")
-    @PreAuthorize("hasAuthority('USER_ADMIN:EDIT')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('USER_ADMIN:EDIT')")
     public UserAdministrationService.PasswordReset resetPassword(@PathVariable long id) {
         return users.resetPassword(id);
     }

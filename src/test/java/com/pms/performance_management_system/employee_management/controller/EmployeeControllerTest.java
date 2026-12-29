@@ -95,7 +95,7 @@ class EmployeeControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:CREATE")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:CREATE"})
     void getEmployee_withoutViewPermission_returns403() throws Exception {
         mockMvc.perform(get(BASE_URL + "/1"))
                 .andExpect(status().isForbidden());
@@ -103,6 +103,13 @@ class EmployeeControllerTest {
 
     @Test
     @WithMockUser(authorities = "EMPLOYEE:VIEW")
+    void getAnotherEmployee_withoutHrAdminRole_returns403() throws Exception {
+        mockMvc.perform(get(BASE_URL + "/1"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:VIEW"})
     void createEmployee_withoutCreatePermission_returns403() throws Exception {
         mockMvc.perform(post(BASE_URL)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -111,7 +118,7 @@ class EmployeeControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:VIEW")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:VIEW"})
     void updateEmployee_withoutUpdatePermission_returns403() throws Exception {
         mockMvc.perform(put(BASE_URL + "/1")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -122,7 +129,7 @@ class EmployeeControllerTest {
     // Create
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:CREATE")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:CREATE"})
     void createEmployee_withPermission_returns201() throws Exception {
         mockMvc.perform(post(BASE_URL)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -133,7 +140,7 @@ class EmployeeControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:CREATE")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:CREATE"})
     void createEmployee_withBlankFirstName_returns400() throws Exception {
 
         String request = """
@@ -160,7 +167,7 @@ class EmployeeControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:CREATE")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:CREATE"})
     void createEmployee_withInvalidEmail_returns400() throws Exception {
 
         String request = VALID_REQUEST.replace(
@@ -178,7 +185,7 @@ class EmployeeControllerTest {
     // Update
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:EDIT")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:EDIT"})
     void updateEmployee_withPermission_returns200() throws Exception {
 
         mockMvc.perform(put(BASE_URL + "/1")
@@ -193,7 +200,7 @@ class EmployeeControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:UPDATE")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:EDIT"})
     void updateEmployee_withInvalidPhone_returns400() throws Exception {
 
         String request = VALID_REQUEST.replace(
@@ -211,7 +218,7 @@ class EmployeeControllerTest {
     // Get employee
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:VIEW")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:VIEW"})
     void getEmployee_withViewPermission_returns200() throws Exception {
 
         mockMvc.perform(get(BASE_URL + "/1"))
@@ -223,7 +230,7 @@ class EmployeeControllerTest {
     // List employees
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:VIEW")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:VIEW"})
     void listEmployees_withDefaultPagination_returns200() throws Exception {
 
         mockMvc.perform(get(BASE_URL))
@@ -233,7 +240,7 @@ class EmployeeControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:VIEW")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:VIEW"})
     void listEmployees_withSearchAndPagination_returns200() throws Exception {
 
         mockMvc.perform(get(BASE_URL)
@@ -248,7 +255,7 @@ class EmployeeControllerTest {
     // Exception handling
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:CREATE")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:CREATE"})
     void createEmployee_withDuplicateCode_returns409() throws Exception {
 
         when(employeeService.create(any(EmployeeRequest.class)))
@@ -266,7 +273,7 @@ class EmployeeControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:VIEW")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:VIEW"})
     void getEmployee_whenNotFound_returns404() throws Exception {
 
         when(employeeService.get(999L))
@@ -282,7 +289,7 @@ class EmployeeControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "EMPLOYEE:EDIT")
+    @WithMockUser(authorities = {"HR_ADMIN", "EMPLOYEE:EDIT"})
     void updateEmployee_whenNotFound_returns404() throws Exception {
 
         when(employeeService.update(

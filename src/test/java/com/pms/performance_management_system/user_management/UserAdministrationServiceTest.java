@@ -34,7 +34,8 @@ class UserAdministrationServiceTest {
         UserAdministrationService service = new UserAdministrationService(db, passwords, currentUser, audit);
         when(db.count(contains("WHERE username"), eq("alex"))).thenReturn(0L);
         when(db.count(contains("WHERE employee_id"), eq(9L))).thenReturn(0L);
-        when(db.count(contains("FROM employee"), eq(9L))).thenReturn(1L);
+        when(db.find(contains("FROM employee"), eq(9L)))
+                .thenReturn(Optional.of(new Row(Map.of("employee_id", 9L))));
         when(db.find(contains("SELECT role_id FROM role_master"), eq("EMPLOYEE")))
                 .thenReturn(Optional.of(new Row(Map.of("role_id", 2L))));
         when(currentUser.userId()).thenReturn(4L);

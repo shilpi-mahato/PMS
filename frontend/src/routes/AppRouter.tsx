@@ -253,7 +253,11 @@ export function AppRouter() {
             <Route
               path="employees"
               element={
-                <AuthorityRoute user={user} authority="EMPLOYEE:VIEW">
+                <AuthorityRoute
+                  user={user}
+                  authority="EMPLOYEE:VIEW"
+                  denied={!user?.authorities.includes("HR_ADMIN")}
+                >
                   <WorkspacePage
                     page="employees"
                     user={user!}
@@ -287,9 +291,29 @@ export function AppRouter() {
             <Route
               path="accounts"
               element={
-                <AuthorityRoute user={user} authority="USER_ADMIN:VIEW">
+                <AuthorityRoute
+                  user={user}
+                  authority="USER_ADMIN:VIEW"
+                  denied={!user?.authorities.includes("HR_ADMIN")}
+                >
                   <WorkspacePage
                     page="accounts"
+                    user={user!}
+                    onNavigate={navigate}
+                  />
+                </AuthorityRoute>
+              }
+            />
+            <Route
+              path="access-control"
+              element={
+                <AuthorityRoute
+                  user={user}
+                  authority="ACCESS_CONTROL:VIEW"
+                  denied={!user?.authorities.includes("HR_ADMIN")}
+                >
+                  <WorkspacePage
+                    page="access-control"
                     user={user!}
                     onNavigate={navigate}
                   />

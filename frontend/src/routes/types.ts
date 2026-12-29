@@ -9,4 +9,5 @@ export type PageId =
   | "employees"
   | "notifications"
   | "audit"
-  | "accounts";
+  | "accounts"
+  | "access-control";

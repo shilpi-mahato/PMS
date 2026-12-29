@@ -72,7 +72,14 @@ class UserAdministrationControllerTest {
 
     @Test
     @WithMockUser(authorities = "USER_ADMIN:VIEW")
-    void roleListIsAvailableToAuthorizedAdmins() throws Exception {
+    void deniesUserAdminPermissionHolderWithoutHrAdminRole() throws Exception {
+        mockMvc.perform(get("/api/v1/users/roles"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(authorities = {"HR_ADMIN", "USER_ADMIN:VIEW"})
+    void hrAdminWithUserAdminPermissionCanReadRoles() throws Exception {
         mockMvc.perform(get("/api/v1/users/roles"))
                 .andExpect(status().isOk());
 

@@ -31,7 +31,7 @@ public class EmployeeController {
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('EMPLOYEE:CREATE')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('EMPLOYEE:CREATE')")
     public EmployeeResponse create(
             @Valid @RequestBody EmployeeRequest request
     ) {
@@ -42,7 +42,7 @@ public class EmployeeController {
      * Updates an existing employee.
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('EMPLOYEE:EDIT')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('EMPLOYEE:EDIT')")
     public EmployeeResponse update(
             @PathVariable Long id,
             @Valid @RequestBody EmployeeRequest request
@@ -54,7 +54,7 @@ public class EmployeeController {
      * Retrieves an employee by ID.
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('EMPLOYEE:VIEW')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('EMPLOYEE:VIEW')")
     public EmployeeResponse get(
             @PathVariable Long id
     ) {
@@ -65,7 +65,7 @@ public class EmployeeController {
      * Retrieves employees with pagination and optional name search.
      */
     @GetMapping
-    @PreAuthorize("hasAuthority('EMPLOYEE:VIEW')")
+    @PreAuthorize("hasAuthority('HR_ADMIN') and hasAuthority('EMPLOYEE:VIEW')")
     public PageResponse<EmployeeResponse> list(
             @RequestParam(required = false) String query,
             @RequestParam(required = false) EmploymentStatus status,

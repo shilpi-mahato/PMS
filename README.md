@@ -2,6 +2,8 @@
 
 A full-stack appraisal platform for KPI setup, designation mapping, performance cycles, staged reviews, result release, reporting, and audit history.
 
+HR administrators can also manage employee role assignments, roles, application resources, and role-to-permission mappings through the Access Control workspace. Access changes are enforced by backend authorities, not only by frontend navigation.
+
 ## Project documentation
 
 - [Full project guide](PROJECT_DOCUMENTATION.md) - architecture, local setup, configuration, workflows, APIs, database, security, and tests.

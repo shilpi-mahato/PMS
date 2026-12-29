@@ -9,6 +9,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /** The signed-in user's own inbox. Every query is filtered by the caller's account id. */
@@ -24,6 +25,7 @@ public class NotificationController {
     private final CurrentUser currentUser;
 
     @GetMapping
+    @PreAuthorize("hasAuthority('NOTIFICATIONS:VIEW')")
     public PageResponse<Message> list(@RequestParam(defaultValue = "") String q,
                                       @RequestParam(defaultValue = "false") boolean unreadOnly,
                                       @RequestParam(defaultValue = "0") int page,
@@ -53,6 +55,7 @@ public class NotificationController {
 
     @PostMapping("/{id}/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('NOTIFICATIONS:EDIT')")
     public void markRead(@PathVariable long id) {
         db.update("""
                 UPDATE notification_log SET read_at = CURRENT_TIMESTAMP(6)

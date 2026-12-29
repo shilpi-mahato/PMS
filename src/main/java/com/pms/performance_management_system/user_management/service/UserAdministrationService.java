@@ -212,9 +212,9 @@ public class UserAdministrationService {
     }
 
     private void requireActiveEmployee(long employeeId) {
-        if (db.count("""
-                SELECT COUNT(*) AS n FROM employee
-                WHERE employee_id = ? AND employment_status = 'ACTIVE'""", employeeId) == 0) {
+        if (db.find("""
+                SELECT employee_id FROM employee
+                WHERE employee_id = ? AND employment_status = 'ACTIVE' FOR UPDATE""", employeeId).isEmpty()) {
             throw new ResourceNotFoundException("Active employee not found");
         }
     }

@@ -5,6 +5,7 @@ Document basis: This document describes the backend source contained in the supp
 The Performance Management System is a RESTful backend for managing employee appraisal cycles. HR configures KPI categories and KPIs, maps them to designations, creates appraisal cycles and assigns reviewers. Employees submit self-appraisals; assigned reviewers complete L1, L2 and the later-added L3 stages. HR manages cycle operations, releases results and accesses reports.
 Main capabilities
 - Authentication, JWT-based access and user administration.
+- HR Access Control management using the existing RBAC tables.
 - KPI category and KPI library management.
 - Designation-to-category/KPI mapping with weightages.
 - Employee and department data management.
@@ -46,6 +47,7 @@ Base package: com.pms.performance_management_system
 Package	Responsibility
 authentication	Login, current-user information, logout, password change and login-attempt handling
 user_management	User accounts, roles and password administration
+access_control	HR-only employee role assignment, role/resource master data, and permission mapping over existing RBAC tables
 employee_management	Employee CRUD and employment status
 department_management	Department entity and repository integration
 designation_management	Designation lookup and designation KPI mapping
@@ -70,7 +72,7 @@ Employee	View own appraisal, save/submit own self-review, request an additional 
 L1 reviewer	Review assigned employees after their self-review; decide additional KPI requests where assigned
 L2 reviewer	Review assigned employees after L1
 L3 reviewer	Complete the later-added third review stage for assigned employees
-The exact authority names and endpoint-level annotations are defined in SecurityConfig and the relevant controllers/services. Access must be checked on the server for both role and record ownership/assignment. Do not assume a user can access a record merely because its identifier is known.
+The exact authority names and endpoint-level annotations are defined in SecurityConfig and the relevant controllers/services. Access must be checked on the server for both role and record ownership/assignment. Do not assume a user can access a record merely because its identifier is known. Access Control endpoints require `HR_ADMIN` and the matching `ACCESS_CONTROL:VIEW`, `CREATE`, or `EDIT` permission; L1/L2/L3 reviewers remain assignment-based and are not permanent RBAC roles.
 5. Authentication and security
 Authentication flow
 1. Client submits credentials to POST /api/v1/auth/login.
@@ -150,6 +152,7 @@ V20	Restore overall L3 draft method
 V21	Index L3 reviewer work queue
 V22	Login attempts
 V23	Allow unweighted additional KPIs
+V24	Complete Access Control reference data and system-resource safeguards
 Always inspect migration SQL before applying it to an existing database. Back up production data before migration and test upgrades against a copy of the current schema/data.
 Main data concepts
 The schema and entities cover these logical areas:
@@ -218,6 +221,9 @@ GET	/	List employees (paged/filtered)
 POST	/	Create employee
 GET	/{id}	Get employee
 PUT	/{id}	Update employee
+
+All employee master endpoints require the `HR_ADMIN` role in addition to the corresponding `EMPLOYEE:VIEW`, `EMPLOYEE:CREATE`, or `EMPLOYEE:EDIT` permission. Employee permissions alone do not permit access to another employee's record.
+
 10.5 Cycles - /api/v1/cycles
 Method	Endpoint	Purpose
 GET	/	List cycles
@@ -270,7 +276,25 @@ POST	/{id}/reset-password	Administrative password reset
 Method	Endpoint	Purpose
 GET	/	List current user's notifications
 POST	/{id}/read	Mark notification as read
-10.11 Audit - /api/v1/audit
+10.11 Access Control - /api/v1/access-control
+All endpoints require the `HR_ADMIN` authority plus the listed `ACCESS_CONTROL` permission. List endpoints accept `q`, `page`, and `size` (capped at 100).
+Method	Endpoint	Required permission	Purpose
+GET	/roles	VIEW	List roles and assigned employee counts
+POST	/roles	CREATE	Create a role
+PUT	/roles/{id}	EDIT	Update role name/description
+PUT	/roles/{id}/active	EDIT	Activate/deactivate non-system roles
+GET	/resources	VIEW	List resources and associated permissions
+POST	/resources	CREATE	Register a resource
+PUT	/resources/{id}	EDIT	Update resource details
+PUT	/resources/{id}/active	EDIT	Activate/deactivate non-system resources
+GET	/roles/{roleId}/permissions	VIEW	Read role-resource-permission matrix
+PUT	/roles/{roleId}/permissions	EDIT	Transactionally replace active grants
+GET	/employees/{employeeId}/roles	VIEW	Read employee role assignments
+PUT	/employees/{employeeId}/roles	EDIT	Replace employee role assignments
+
+The Access Control implementation reuses the five RBAC tables created in V6. V24 adds `resource_master.is_system_resource`, marks critical existing roles/resources, and idempotently seeds missing Dashboard/Notifications resources and permissions. Role/resource records are deactivated, never physically deleted. `HR_ADMIN` cannot lose its Access Control VIEW/EDIT grants; the last enabled human HR administrator cannot be unassigned. Permission mapping changes lock the role and relevant reference rows in stable order and are audited. User-account administration also requires `HR_ADMIN` in addition to `USER_ADMIN:*`, preventing a custom permission mapping from becoming a role-escalation path. JWT authentication reloads current database authorities on each request, so changes apply without a restart.
+
+10.12 Audit - /api/v1/audit
 Method	Endpoint	Purpose
 GET	/	Retrieve paged audit history subject to authorization
 11. Validation and error handling

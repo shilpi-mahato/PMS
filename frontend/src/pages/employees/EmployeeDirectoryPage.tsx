@@ -33,7 +33,12 @@ import {
 } from "@/pages/shared/workflowShared";
 import { EmployeeEditor } from "@/pages/employees/EmployeeEditor";
 
-export function EmployeeDirectoryPage({ authorities }: WorkflowProps) {
+export function EmployeeDirectoryPage({
+  authorities,
+  onManageRoles,
+}: WorkflowProps & {
+  onManageRoles?: (employee: EmployeeRecord) => void;
+}) {
   const { data: departments, error: departmentsError } = useFetch<
     DepartmentOption[]
   >("/departments", []);
@@ -270,7 +275,7 @@ export function EmployeeDirectoryPage({ authorities }: WorkflowProps) {
                     sort={sort}
                     onSort={(field) => toggleSort(setSort, field)}
                   />
-                  {canEdit && <th>Action</th>}
+                  {(canEdit || onManageRoles) && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -293,15 +298,28 @@ export function EmployeeDirectoryPage({ authorities }: WorkflowProps) {
                         {sentenceCase(employee.employmentStatus)}
                       </span>
                     </td>
-                    {canEdit && (
+                    {(canEdit || onManageRoles) && (
                       <td>
-                        <button
-                          className="text-button"
-                          type="button"
-                          onClick={() => setEditing(employee)}
-                        >
-                          Edit
-                        </button>
+                        <div className="inline-actions">
+                          {canEdit && (
+                            <button
+                              className="text-button"
+                              type="button"
+                              onClick={() => setEditing(employee)}
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {onManageRoles && (
+                            <button
+                              className="text-button"
+                              type="button"
+                              onClick={() => onManageRoles(employee)}
+                            >
+                              Roles
+                            </button>
+                          )}
+                        </div>
                       </td>
                     )}
                   </tr>
