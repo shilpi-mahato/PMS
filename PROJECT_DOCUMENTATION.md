@@ -29,6 +29,7 @@ The current application includes:
 - Cycle creation, launch preview, launch, progress, deadline extension, reopen, release, and close.
 - Self review and sequential L1, L2, and L3 evaluations.
 - Optional additional KPI requests and reviewer decisions.
+- Separate employee custom KPI proposals with an HR Admin review queue.
 - KPI-wise and overall scoring choices for L3.
 - In-app notifications, optional email delivery, reports, Excel import/export, and audit history.
 
@@ -175,6 +176,8 @@ At launch, PMS copies the mapped KPI names, descriptions, target notes, and weig
 
 An employee may request an additional active KPI from their department's library during goal setting. The assigned L1 reviewer approves or rejects the request with a comment. A KPI in a category outside the designation mapping can have zero snapshot weight; the additional KPI therefore may not contribute to the weighted score unless its category has mapped weight.
 
+Custom KPI proposals are a separate workflow and do not replace or change the existing additional-KPI request process. During goal setting, an employee can submit multiple distinct proposals for the current appraisal cycle and view their statuses and HR comments. Duplicate pending proposals with substantially identical names are blocked for the same employee-cycle. HR Admin reviews proposals in the KPI Library queue and must select an active category in the employee's department before approval. Approval reuses an equivalent KPI in that category or creates one, then adds it only to the requesting employee's current `employee_cycle_kpi` snapshot in a transaction. It does not map the KPI to other employees or designations. Rejection retains the comment and review history. Nightly expiry applies only to the existing-KPI/L1 workflow, not custom proposals.
+
 ### Cycle setup and launch
 
 Cycle status follows:
@@ -229,8 +232,9 @@ Base URL: `http://localhost:8080/api/v1`. Login is public; protected APIs use a 
 | Employees | `/employees` |
 | Cycles | `/cycles` |
 | Cycle operations | `/cycles/{id}/launch-preview`, `/cycles/{id}/launch`, `/cycles/{id}/reviewers`, `/cycles/{id}/progress`, `/cycles/{id}/extend`, `/cycles/{id}/release`, `/cycles/{id}/close`, `/employee-cycles/{id}/reopen` |
-| Self appraisal | `/my/appraisals`, `/my/appraisals/{id}/draft`, `/my/appraisals/{id}/submit`, `/my/appraisals/{id}/kpi-options`, `/my/appraisals/{id}/kpi-requests` |
+| Self appraisal | `/my/appraisals`, `/my/appraisals/{id}/draft`, `/my/appraisals/{id}/submit`, `/my/appraisals/{id}/kpi-options`, `/my/appraisals/{id}/kpi-requests`, `/my/appraisals/{id}/custom-kpi-categories`, `/my/appraisals/{id}/custom-kpi-requests` |
 | Reviews | `/reviews/pending`, `/reviews/{id}/{stage}`, `/reviews/{id}/{stage}/draft`, `/reviews/{id}/{stage}/submit`, `/reviews/kpi-requests` |
+| Custom KPI review | `/kpi-requests/custom`, `/kpi-requests/custom/{requestId}/decision` |
 | Reports | `/reports/scores`, `/reports/distribution`, `/reports/appraisals/{id}`, `/reports/scores/export` |
 | Notifications | `/notifications`, `/notifications/{id}/read` |
 | User administration | `/users`, `/users/roles`, `/users/{id}`, `/users/{id}/reset-password` |
@@ -258,6 +262,20 @@ All endpoints below are restricted to authenticated `HR_ADMIN` users with the ma
 
 Permission updates lock the role row and referenced resource/permission rows in stable ID order. Employee role updates lock the employee and linked account, and the HR administrator role lock protects the last-enabled-admin invariant. The service rejects duplicate mappings, unknown/inactive grants, and removal of the final enabled human `HR_ADMIN`. System-critical roles/resources cannot be deactivated; records are never physically deleted. Mutations are audit logged.
 
+### Custom KPI request API
+
+Employee endpoints are scoped to the signed-in employee-cycle owner and require `MY_APPRAISAL:VIEW` for reads or `MY_APPRAISAL:CREATE` for submissions. The Director is denied these employee endpoints. HR endpoints require both `HR_ADMIN` and the seeded `KPI_REQUESTS:VIEW` or `KPI_REQUESTS:APPROVE` permission.
+
+| Method | Endpoint | Required access | Purpose |
+|---|---|---|---|
+| GET | `/my/appraisals/{employeeCycleId}/custom-kpi-categories` | `MY_APPRAISAL:VIEW` | List active categories available to the employee's department |
+| GET | `/my/appraisals/{employeeCycleId}/custom-kpi-requests` | `MY_APPRAISAL:VIEW` | View the employee's own custom request history and review comments |
+| POST | `/my/appraisals/{employeeCycleId}/custom-kpi-requests` | `MY_APPRAISAL:CREATE` | Submit a proposal (`proposedName`, `description`, `suggestedCategory`, `measurementCriteria`, `justification`) during goal setting |
+| GET | `/kpi-requests/custom` | `HR_ADMIN` + `KPI_REQUESTS:VIEW` | List pending custom proposals with active department categories |
+| POST | `/kpi-requests/custom/{requestId}/decision` | `HR_ADMIN` + `KPI_REQUESTS:APPROVE` | Approve/reject with a required comment; approval also requires an active `categoryId` |
+
+Decision payload: `{"approve": true, "categoryId": 4, "comment": "Reviewed"}` for approval; rejection uses `approve: false`, may omit `categoryId`, and still requires a comment. The custom-request permission is added idempotently by Flyway V25 for the existing HR Admin role. These APIs use the existing `kpi_request` table and audit/notification services; custom requests are distinguished by `request_type='CUSTOM'`.
+
 Reviewer import/export uses the cycle reviewer routes; imports accept a multipart file. Check controller DTOs for required columns and accepted formats.
 
 ### Postman
@@ -266,7 +284,7 @@ The Postman collection is at `src/PMI_postman_collection.json`. **Before sharing
 
 ## Data and migrations
 
-Flyway migrations live in `src/main/resources/db/migration` and are applied in version order. Current source contains migrations V1 through V24, covering master data, KPI setup, cycles, evaluations, RBAC, L3, audit/workflow support, accounts, login attempts, and additional KPI scoring. V24 adds the system-resource safeguard and completes Dashboard/Notifications RBAC reference data. Never edit a migration that has already been applied to a shared database; add a new versioned migration for schema changes.
+Flyway migrations live in `src/main/resources/db/migration` and are applied in version order. Current source contains migrations V1 through V25, covering master data, KPI setup, cycles, evaluations, RBAC, L3, audit/workflow support, accounts, login attempts, additional KPI scoring, and custom KPI requests. V24 adds the system-resource safeguard and completes Dashboard/Notifications RBAC reference data. V25 extends the existing `kpi_request` schema with proposal fields and request type, preserves existing records as `EXISTING`, allows pending custom requests without a master KPI ID, and adds the custom request queue indexes and HR permissions. Never edit a migration that has already been applied to a shared database; add a new versioned migration for schema changes.
 
 Major logical data groups:
 
@@ -283,6 +301,7 @@ The precise schemaâ€”including foreign keys, checks, indexes, and audit fieldsâ€
 - JWT bearer authentication is stateless; the signing secret and CORS origin are externalized.
 - JWT authentication reloads current role and permission authorities from the database, so role/resource permission changes are reflected on subsequent requests without an application restart.
 - Access Control APIs require `HR_ADMIN` plus the corresponding `ACCESS_CONTROL:*` permission; frontend route guards are supplemental only.
+- Custom KPI review APIs require `HR_ADMIN` plus the corresponding `KPI_REQUESTS:*` permission; employee request reads and writes also enforce cycle ownership in the service.
 - Notification list/read APIs enforce `NOTIFICATIONS:VIEW` and `NOTIFICATIONS:EDIT` and remain scoped to the signed-in user's own inbox.
 - BCrypt is used for password encoding.
 - Controllers apply authority checks; services check ownership and reviewer assignment.

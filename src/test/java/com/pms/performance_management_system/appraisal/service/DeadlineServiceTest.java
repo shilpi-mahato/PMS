@@ -27,6 +27,20 @@ class DeadlineServiceTest {
             Clock.fixed(Instant.parse("2026-12-28T12:00:00Z"), ZoneId.of("Asia/Kolkata"));
 
     @Test
+    void expiresOnlyLegacyAdditionalKpiRequests() {
+        Db db = mock(Db.class);
+        when(db.find(contains("SYSTEM_JOB"))).thenReturn(
+                java.util.Optional.of(new Row(Map.of("user_id", 99L))));
+        DeadlineService service = new DeadlineService(
+                db, mock(EmployeeCycles.class), mock(AppraisalService.class),
+                mock(NotificationService.class), mock(AuditLog.class), CLOCK);
+
+        service.housekeeping();
+
+        verify(db).update(contains("q.request_type = 'EXISTING'"), any(Object[].class));
+    }
+
+    @Test
     void shouldMarkOverdueDraftMissedWhenAutoSubmitIsIncomplete() {
         Db db = mock(Db.class);
         EmployeeCycles employeeCycles = mock(EmployeeCycles.class);

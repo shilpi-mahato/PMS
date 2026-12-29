@@ -6,6 +6,10 @@ import {
   saveKpi,
   setLibraryItemActive,
 } from "@/services/kpiService";
+import {
+  decideCustomKpiRequest,
+  listPendingCustomKpiRequests,
+} from "@/services/customKpiRequestService";
 import { listDepartments } from "@/services/organizationService";
 import {
   useQueryNumber,
@@ -56,9 +60,24 @@ export function KpiLibraryPage({ authorities }: WorkflowProps) {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [customRequests, setCustomRequests] = useState<
+    Awaited<ReturnType<typeof listPendingCustomKpiRequests>>
+  >([]);
+  const [customRequestsLoading, setCustomRequestsLoading] = useState(false);
+  const [customRequestBusyId, setCustomRequestBusyId] = useState<number | null>(
+    null,
+  );
+  const [customRequestComments, setCustomRequestComments] = useState<
+    Record<number, string>
+  >({});
+  const [customRequestCategories, setCustomRequestCategories] = useState<
+    Record<number, string>
+  >({});
   const canCreate = has(authorities, "KPI_LIBRARY:CREATE");
   const canEdit = has(authorities, "KPI_LIBRARY:EDIT");
   const canDelete = has(authorities, "KPI_LIBRARY:DELETE");
+  const canViewCustomRequests = has(authorities, "KPI_REQUESTS:VIEW");
+  const canReviewCustomRequests = has(authorities, "KPI_REQUESTS:APPROVE");
 
   useEffect(() => {
     setCategoryQuery(categorySearch);
@@ -66,6 +85,26 @@ export function KpiLibraryPage({ authorities }: WorkflowProps) {
   useEffect(() => {
     setKpiQuery(kpiSearch);
   }, [kpiSearch]);
+
+  const loadCustomRequests = useCallback(async () => {
+    if (!canViewCustomRequests) {
+      setCustomRequests([]);
+      return;
+    }
+    setCustomRequestsLoading(true);
+    setError("");
+    try {
+      setCustomRequests(await listPendingCustomKpiRequests());
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setCustomRequestsLoading(false);
+    }
+  }, [canViewCustomRequests]);
+
+  useEffect(() => {
+    void loadCustomRequests();
+  }, [loadCustomRequests]);
 
   useEffect(() => {
     listDepartments()
@@ -196,11 +235,165 @@ export function KpiLibraryPage({ authorities }: WorkflowProps) {
     }
   }
 
+  async function decideCustomRequest(requestId: number, approve: boolean) {
+    const comment = customRequestComments[requestId]?.trim() ?? "";
+    const categoryId = Number(customRequestCategories[requestId]);
+    if (!comment) {
+      setError("Enter a review comment before deciding this request.");
+      return;
+    }
+    if (approve && (!Number.isInteger(categoryId) || categoryId <= 0)) {
+      setError("Select an active category before approving this request.");
+      return;
+    }
+    setCustomRequestBusyId(requestId);
+    setError("");
+    setNotice("");
+    try {
+      await decideCustomKpiRequest(requestId, {
+        approve,
+        categoryId: approve ? categoryId : null,
+        comment,
+      });
+      setCustomRequests((current) =>
+        current.filter((request) => request.id !== requestId),
+      );
+      setNotice(`Custom KPI request ${approve ? "approved" : "rejected"}.`);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setCustomRequestBusyId(null);
+    }
+  }
+
   return (
     <>
       <div className="workflow-stack">
         <ErrorMessage>{error}</ErrorMessage>
         <SuccessMessage>{notice}</SuccessMessage>
+        {canViewCustomRequests && (
+          <section className="surface workflow-panel">
+            <div className="workflow-panel-heading">
+              <div>
+                <h2>Custom KPI requests</h2>
+                <p>
+                  Review employee proposals. Approved KPIs are added only to the
+                  requester’s current appraisal.
+                </p>
+              </div>
+              <div className="inline-actions">
+                <span className="count-badge">{customRequests.length}</span>
+                <button
+                  type="button"
+                  className={`secondary-button compact-button${customRequestsLoading ? " is-loading" : ""}`}
+                  disabled={customRequestsLoading}
+                  onClick={() => void loadCustomRequests()}
+                >
+                  Refresh
+                </button>
+              </div>
+            </div>
+            {customRequestsLoading ? (
+              <EmptyMessage>Loading custom KPI requests…</EmptyMessage>
+            ) : customRequests.length === 0 ? (
+              <EmptyMessage>No pending custom KPI requests.</EmptyMessage>
+            ) : (
+              <div className="workflow-list">
+                {customRequests.map((request) => (
+                  <article className="request-card" key={request.id}>
+                    <div>
+                      <strong>
+                        {request.proposedName} · {request.employeeName}
+                      </strong>
+                      <p>
+                        {request.employeeCode} · {request.cycleName}
+                      </p>
+                      <p>{request.proposedDescription}</p>
+                      <p>Suggested category: {request.suggestedCategory}</p>
+                      <p>
+                        <b>Measurement criteria:</b>{" "}
+                        {request.measurementCriteria}
+                      </p>
+                      <p>
+                        <b>Justification:</b> {request.justification}
+                      </p>
+                    </div>
+                    {canReviewCustomRequests ? (
+                      <>
+                        <label className="field-label">
+                          Active KPI category for this employee
+                          <select
+                            aria-label={`Category for ${request.proposedName}`}
+                            value={customRequestCategories[request.id] ?? ""}
+                            onChange={(event) =>
+                              setCustomRequestCategories((current) => ({
+                                ...current,
+                                [request.id]: event.target.value,
+                              }))
+                            }
+                          >
+                            <option value="">Select category</option>
+                            {request.availableCategories.map((category) => (
+                              <option value={category.id} key={category.id}>
+                                {category.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field-label">
+                          Review comment
+                          <textarea
+                            required
+                            rows={2}
+                            maxLength={1000}
+                            value={customRequestComments[request.id] ?? ""}
+                            onChange={(event) =>
+                              setCustomRequestComments((current) => ({
+                                ...current,
+                                [request.id]: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                        <div className="inline-actions">
+                          <button
+                            type="button"
+                            className={`primary-button compact-button${customRequestBusyId === request.id ? " is-loading" : ""}`}
+                            disabled={
+                              customRequestBusyId !== null ||
+                              !customRequestCategories[request.id] ||
+                              !customRequestComments[request.id]?.trim()
+                            }
+                            onClick={() =>
+                              void decideCustomRequest(request.id, true)
+                            }
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            disabled={
+                              customRequestBusyId !== null ||
+                              !customRequestComments[request.id]?.trim()
+                            }
+                            onClick={() =>
+                              void decideCustomRequest(request.id, false)
+                            }
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="inline-note">View-only access.</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
         <section className="surface workflow-panel">
           <div className="workflow-panel-heading">
             <label className="field-label compact-field">

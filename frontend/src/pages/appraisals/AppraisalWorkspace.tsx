@@ -17,6 +17,11 @@ import {
   saveEvaluation,
 } from "@/services/appraisalService";
 import {
+  listCustomKpiCategories,
+  listEmployeeCustomKpiRequests,
+  submitCustomKpiRequest,
+} from "@/services/customKpiRequestService";
+import {
   useQueryPage,
   useQueryParam,
   useUpdateQueryParams,
@@ -31,12 +36,17 @@ import { PageControls } from "@/components/PageControls";
 import type {
   AppraisalItem,
   AppraisalView,
+  CustomKpiCategoryOption,
+  CustomKpiRequest,
   Evaluation,
   KpiOption,
   KpiRequest,
   Stage,
 } from "@/types";
-import type { EvaluationSaveRequest } from "@/types/requests";
+import type {
+  CustomKpiRequestCreate,
+  EvaluationSaveRequest,
+} from "@/types/requests";
 import {
   appraisalStageLabels,
   formatDate,
@@ -92,6 +102,17 @@ export function AppraisalWorkspace({
   const [requestComments, setRequestComments] = useState<
     Record<number, string>
   >({});
+  const [customRequests, setCustomRequests] = useState<CustomKpiRequest[]>([]);
+  const [customCategories, setCustomCategories] = useState<
+    CustomKpiCategoryOption[]
+  >([]);
+  const [customRequestsLoading, setCustomRequestsLoading] = useState(false);
+  const [customProposedName, setCustomProposedName] = useState("");
+  const [customDescription, setCustomDescription] = useState("");
+  const [customSuggestedCategory, setCustomSuggestedCategory] = useState("");
+  const [customMeasurementCriteria, setCustomMeasurementCriteria] =
+    useState("");
+  const [customJustification, setCustomJustification] = useState("");
   const listRequest = useRef<AbortController | null>(null);
   const hasNoSelfCycles =
     mode === "self" && !loadingItems && !error && total === 0 && !search.trim();
@@ -265,6 +286,47 @@ export function AppraisalWorkspace({
       .catch((reason: unknown) => setError(messageOf(reason)));
   }, [canRequestKpi, selectedId, view?.goalSettingOpen]);
 
+  useEffect(() => {
+    if (mode !== "self" || selectedId === null) {
+      setCustomRequests([]);
+      setCustomRequestsLoading(false);
+      return;
+    }
+    let active = true;
+    setCustomRequestsLoading(true);
+    listEmployeeCustomKpiRequests(selectedId)
+      .then((result) => {
+        if (active) setCustomRequests(result);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(messageOf(reason));
+      })
+      .finally(() => {
+        if (active) setCustomRequestsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, selectedId]);
+
+  useEffect(() => {
+    if (!canRequestKpi || selectedId === null || !view?.goalSettingOpen) {
+      setCustomCategories([]);
+      return;
+    }
+    let active = true;
+    listCustomKpiCategories(selectedId)
+      .then((result) => {
+        if (active) setCustomCategories(result);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(messageOf(reason));
+      });
+    return () => {
+      active = false;
+    };
+  }, [canRequestKpi, selectedId, view?.goalSettingOpen]);
+
   async function saveReview(submit: boolean) {
     if (!view) return;
     if (
@@ -358,6 +420,35 @@ export function AppraisalWorkspace({
       setRequestedKpi("");
       setRequestReason("");
       setKpiOptions([]);
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createCustomKpiRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (selectedId === null) return;
+    const request: CustomKpiRequestCreate = {
+      proposedName: customProposedName.trim(),
+      description: customDescription.trim(),
+      suggestedCategory: customSuggestedCategory.trim(),
+      measurementCriteria: customMeasurementCriteria.trim(),
+      justification: customJustification.trim(),
+    };
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await submitCustomKpiRequest(selectedId, request);
+      setCustomRequests(await listEmployeeCustomKpiRequests(selectedId));
+      setCustomProposedName("");
+      setCustomDescription("");
+      setCustomSuggestedCategory("");
+      setCustomMeasurementCriteria("");
+      setCustomJustification("");
+      setNotice("Custom KPI request submitted to HR.");
     } catch (reason) {
       setError(messageOf(reason));
     } finally {
@@ -1008,6 +1099,143 @@ export function AppraisalWorkspace({
                           </button>
                         </form>
                       )}
+                    {mode === "self" &&
+                      canRequestKpi &&
+                      view.goalSettingOpen && (
+                        <form
+                          className="request-form"
+                          onSubmit={(event) =>
+                            void createCustomKpiRequest(event)
+                          }
+                        >
+                          <h3>Request a custom KPI</h3>
+                          <p>
+                            Use this form when the KPI is not available in the
+                            existing list. HR will review it for this cycle.
+                          </p>
+                          <div className="form-grid">
+                            <label className="field-label">
+                              Proposed KPI name
+                              <input
+                                required
+                                maxLength={150}
+                                value={customProposedName}
+                                onChange={(event) =>
+                                  setCustomProposedName(event.target.value)
+                                }
+                              />
+                            </label>
+                            <label className="field-label">
+                              Suggested category
+                              <input
+                                required
+                                maxLength={100}
+                                list="custom-kpi-categories"
+                                value={customSuggestedCategory}
+                                onChange={(event) =>
+                                  setCustomSuggestedCategory(event.target.value)
+                                }
+                              />
+                              <datalist id="custom-kpi-categories">
+                                {customCategories.map((category) => (
+                                  <option
+                                    key={category.id}
+                                    value={category.name}
+                                  />
+                                ))}
+                              </datalist>
+                            </label>
+                            <label className="field-label span-two">
+                              Description
+                              <textarea
+                                required
+                                rows={3}
+                                maxLength={1000}
+                                value={customDescription}
+                                onChange={(event) =>
+                                  setCustomDescription(event.target.value)
+                                }
+                              />
+                            </label>
+                            <label className="field-label span-two">
+                              Measurement criteria
+                              <textarea
+                                required
+                                rows={2}
+                                maxLength={500}
+                                value={customMeasurementCriteria}
+                                onChange={(event) =>
+                                  setCustomMeasurementCriteria(
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </label>
+                            <label className="field-label span-two">
+                              Justification
+                              <textarea
+                                required
+                                rows={2}
+                                maxLength={1000}
+                                value={customJustification}
+                                onChange={(event) =>
+                                  setCustomJustification(event.target.value)
+                                }
+                              />
+                            </label>
+                          </div>
+                          <button
+                            className={`secondary-button compact-button${busy ? " is-loading" : ""}`}
+                            disabled={busy}
+                            type="submit"
+                          >
+                            {busy ? "Submitting…" : "Submit custom KPI request"}
+                          </button>
+                        </form>
+                      )}
+                    {mode === "self" && (
+                      <section
+                        className="request-form"
+                        aria-label="Custom KPI request history"
+                      >
+                        <h3>Your custom KPI requests</h3>
+                        {customRequestsLoading ? (
+                          <EmptyMessage>Loading request history…</EmptyMessage>
+                        ) : customRequests.length === 0 ? (
+                          <EmptyMessage>
+                            You have not submitted a custom KPI request for this
+                            cycle.
+                          </EmptyMessage>
+                        ) : (
+                          <div className="workflow-list">
+                            {customRequests.map((request) => (
+                              <article
+                                className="request-card"
+                                key={request.id}
+                              >
+                                <div>
+                                  <strong>{request.proposedName}</strong>
+                                  <p>
+                                    {request.suggestedCategory} ·{" "}
+                                    {sentenceCase(request.status)}
+                                    {request.resolvedCategory &&
+                                      request.resolvedCategory !==
+                                        request.suggestedCategory &&
+                                      ` · placed in ${request.resolvedCategory}`}
+                                  </p>
+                                  <p>{request.proposedDescription}</p>
+                                  {request.reviewComment && (
+                                    <p>
+                                      <b>HR comment:</b> {request.reviewComment}
+                                    </p>
+                                  )}
+                                </div>
+                              </article>
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    )}
                   </>
                 )}
               </section>

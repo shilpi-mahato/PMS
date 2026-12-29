@@ -16,6 +16,20 @@ vi.mock("@/services/api", async (importOriginal) => {
 });
 
 const apiMock = vi.mocked(api);
+function mockAppraisalApi(
+  handler: (path: string, init?: RequestInit) => Promise<unknown>,
+) {
+  apiMock.mockImplementation(async (path, init) => {
+    if (
+      path.includes("/custom-kpi-categories") ||
+      path.includes("/custom-kpi-requests")
+    ) {
+      return [] as never;
+    }
+    return (await handler(path, init)) as never;
+  });
+}
+
 const appraisal = {
   id: 1,
   cycle: "Technical E2E cycle",
@@ -100,7 +114,7 @@ const editableL3View = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  apiMock.mockImplementation(async (path) => {
+  mockAppraisalApi(async (path) => {
     if (path === "/my/appraisals/1") return releasedView as never;
     if (path.startsWith("/my/appraisals?")) {
       return {
@@ -125,7 +139,7 @@ describe("My appraisals", () => {
       progress: "NOT_STARTED",
       goalSettingOpen: true,
     };
-    apiMock.mockImplementation(async (path) => {
+    mockAppraisalApi(async (path) => {
       if (path === "/my/appraisals/1") {
         return {
           ...releasedView,
@@ -204,6 +218,106 @@ describe("My appraisals", () => {
     ).toBeInTheDocument();
   });
 
+  it("submits a separate custom KPI request and displays its HR decision history", async () => {
+    apiMock.mockImplementation(async (path, init) => {
+      if (path === "/my/appraisals/1") {
+        return {
+          ...releasedView,
+          progress: "NOT_STARTED",
+          finalRating: null,
+          goalSettingOpen: true,
+          editable: false,
+          evaluations: [],
+        } as never;
+      }
+      if (path.startsWith("/my/appraisals?")) {
+        return {
+          items: [{ ...appraisal, goalSettingOpen: true }],
+          page: 0,
+          size: 20,
+          total: 1,
+        } as never;
+      }
+      if (path === "/my/appraisals/1/kpi-options") return [] as never;
+      if (path === "/my/appraisals/1/custom-kpi-categories") {
+        return [{ id: 11, name: "Delivery" }] as never;
+      }
+      if (path === "/my/appraisals/1/custom-kpi-requests") {
+        if (init?.method === "POST") return { id: 62 } as never;
+        return [
+          {
+            id: 62,
+            employeeCycleId: 1,
+            cycleName: "Technical E2E cycle",
+            employeeCode: "EMP005",
+            employeeName: "Shilpi Mahato",
+            proposedName: "On-Time Delivery",
+            proposedDescription: "Deliver agreed work on schedule.",
+            suggestedCategory: "Delivery",
+            measurementCriteria: "At least 95 percent on time.",
+            justification: "The current list does not cover this work.",
+            status: "REJECTED",
+            reviewComment: "Please clarify how this is measured.",
+            kpiId: null,
+            resolvedCategory: null,
+            availableCategories: [],
+          },
+        ] as never;
+      }
+      throw new Error(`Unexpected API request: ${path}`);
+    });
+
+    render(
+      <MemoryRouter>
+        <AppraisalWorkspace
+          authorities={["MY_APPRAISAL:VIEW", "MY_APPRAISAL:CREATE"]}
+          mode="self"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("On-Time Delivery")).toBeInTheDocument();
+    expect(
+      screen.getByText("Please clarify how this is measured."),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Proposed KPI name"), {
+      target: { value: "Improve deployment reliability" },
+    });
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "Reduce production deployment failures." },
+    });
+    fireEvent.change(screen.getByLabelText("Suggested category"), {
+      target: { value: "Delivery" },
+    });
+    fireEvent.change(screen.getByLabelText("Measurement criteria"), {
+      target: { value: "Maintain at least 99 percent successful deployments." },
+    });
+    fireEvent.change(screen.getByLabelText("Justification"), {
+      target: { value: "This outcome is not covered by the available KPIs." },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Submit custom KPI request" }),
+    );
+
+    await waitFor(() => {
+      const requestCall = apiMock.mock.calls.find(
+        ([path, init]) =>
+          path === "/my/appraisals/1/custom-kpi-requests" &&
+          init?.method === "POST",
+      );
+      expect(requestCall).toBeDefined();
+      expect(JSON.parse(requestCall?.[1]?.body as string)).toMatchObject({
+        proposedName: "Improve deployment reliability",
+        suggestedCategory: "Delivery",
+        measurementCriteria:
+          "Maintain at least 99 percent successful deployments.",
+      });
+    });
+    expect(
+      await screen.findByText("Custom KPI request submitted to HR."),
+    ).toBeInTheDocument();
+  });
+
   it("shows released final and reviewer scores from the appraisal response", async () => {
     const { container } = render(
       <MemoryRouter>
@@ -244,7 +358,7 @@ describe("My appraisals", () => {
   });
 
   it("does not show released-result content when no final result is available", async () => {
-    apiMock.mockImplementation(async (path) => {
+    mockAppraisalApi(async (path) => {
       if (path === "/my/appraisals/1") {
         return { ...releasedView, finalRating: null } as never;
       }
@@ -274,7 +388,7 @@ describe("My appraisals", () => {
   });
 
   it("shows a single full-width empty state when there are no cycles", async () => {
-    apiMock.mockImplementation(async (path) => {
+    mockAppraisalApi(async (path) => {
       if (path.startsWith("/my/appraisals?")) {
         return { items: [], page: 0, size: 20, total: 0 } as never;
       }
@@ -297,7 +411,7 @@ describe("My appraisals", () => {
   });
 
   it("keeps search visible and hides the details panel when there are no matches", async () => {
-    apiMock.mockImplementation(async (path) => {
+    mockAppraisalApi(async (path) => {
       if (path.startsWith("/my/appraisals?")) {
         return { items: [], page: 0, size: 20, total: 0 } as never;
       }
@@ -321,7 +435,7 @@ describe("My appraisals", () => {
   });
 
   it("uses reviewer-role labels in the review queue and details", async () => {
-    apiMock.mockImplementation(async (path) => {
+    mockAppraisalApi(async (path) => {
       if (path.startsWith("/reviews/pending?")) {
         return {
           items: [{ ...appraisal, stage: "L1" }],
@@ -355,7 +469,7 @@ describe("My appraisals", () => {
   });
 
   it("shows grouped, labeled search and stage controls in the review queue", async () => {
-    apiMock.mockImplementation(async (path) => {
+    mockAppraisalApi(async (path) => {
       if (path.startsWith("/reviews/pending?")) {
         return { items: [], page: 0, size: 20, total: 0 } as never;
       }
@@ -381,7 +495,7 @@ describe("My appraisals", () => {
 
 describe("L3 review scoring", () => {
   function configureL3ReviewApi() {
-    apiMock.mockImplementation(async (path) => {
+    mockAppraisalApi(async (path) => {
       if (path.startsWith("/reviews/pending?")) {
         return {
           items: [l3Item],
@@ -513,7 +627,7 @@ describe("L3 review scoring", () => {
     });
     const olderItem = { ...appraisal, cycle: "Older result" };
     const newerItem = { ...appraisal, id: 2, cycle: "Current result" };
-    apiMock.mockImplementation((path) => {
+    mockAppraisalApi((path) => {
       if (path.startsWith("/my/appraisals?")) {
         return path.includes("q=current")
           ? (Promise.resolve({

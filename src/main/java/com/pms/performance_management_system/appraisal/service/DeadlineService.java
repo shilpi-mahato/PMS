@@ -30,7 +30,7 @@ public class DeadlineService {
     private final AuditLog audit;
     private final Clock clock;
 
-    /** Removes exited employees from running cycles (records are kept) and expires old KPI requests. */
+    /** Removes exited employees from running cycles and expires legacy additional-KPI requests. */
     public void housekeeping() {
         LocalDateTime now = LocalDateTime.now(clock);
         Long job = db.find("SELECT user_id FROM app_user WHERE username = 'SYSTEM_JOB'").orElseThrow().id("user_id");
@@ -47,7 +47,8 @@ public class DeadlineService {
                 UPDATE kpi_request q
                 JOIN employee_cycle ec ON ec.employee_cycle_id = q.employee_cycle_id
                 JOIN performance_cycle c ON c.cycle_id = ec.cycle_id
-                SET q.status = 'EXPIRED' WHERE q.status = 'PENDING' AND c.goal_setting_end < ?""",
+                SET q.status = 'EXPIRED'
+                WHERE q.request_type = 'EXISTING' AND q.status = 'PENDING' AND c.goal_setting_end < ?""",
                 LocalDate.now(clock));
     }
 

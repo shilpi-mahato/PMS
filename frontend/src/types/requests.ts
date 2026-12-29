@@ -80,6 +80,20 @@ export interface KpiRequestDecision {
   comment: string;
 }
 
+export interface CustomKpiRequestCreate {
+  proposedName: string;
+  description: string;
+  suggestedCategory: string;
+  measurementCriteria: string;
+  justification: string;
+}
+
+export interface CustomKpiRequestDecision {
+  approve: boolean;
+  categoryId: number | null;
+  comment: string;
+}
+
 export interface ReviewerAssignmentUpdate {
   l1: number;
   l2: number;

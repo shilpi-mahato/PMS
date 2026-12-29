@@ -13,6 +13,7 @@ import com.pms.performance_management_system.common.Db.Db;
 import com.pms.performance_management_system.common.Db.Row;
 import com.pms.performance_management_system.common.audit.AuditLog;
 import com.pms.performance_management_system.common.security.CurrentUser;
+import com.pms.performance_management_system.kpi_management.service.KpiLibraryService;
 import com.pms.performance_management_system.notification.NotificationService;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -36,7 +37,8 @@ class KpiRequestAuditTest {
                 currentUser,
                 mock(NotificationService.class),
                 audit,
-                Clock.systemUTC()
+                Clock.systemUTC(),
+                mock(KpiLibraryService.class)
         );
         Row employeeCycle = new Row(Map.of(
                 "employee_id", 4L,
@@ -71,7 +73,8 @@ class KpiRequestAuditTest {
         EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         KpiRequestService service = new KpiRequestService(
-                db, employeeCycles, currentUser, mock(NotificationService.class), mock(AuditLog.class), Clock.systemUTC()
+                db, employeeCycles, currentUser, mock(NotificationService.class), mock(AuditLog.class),
+                Clock.systemUTC(), mock(KpiLibraryService.class)
         );
         when(employeeCycles.get(21L)).thenReturn(new Row(Map.of("employee_id", 4L)));
         when(currentUser.employeeId()).thenReturn(4L);
@@ -104,7 +107,8 @@ class KpiRequestAuditTest {
         EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         KpiRequestService service = new KpiRequestService(
-                db, employeeCycles, currentUser, mock(NotificationService.class), mock(AuditLog.class), Clock.systemUTC()
+                db, employeeCycles, currentUser, mock(NotificationService.class), mock(AuditLog.class),
+                Clock.systemUTC(), mock(KpiLibraryService.class)
         );
         Row employeeCycle = new Row(Map.of(
                 "employee_cycle_id", 21L,
@@ -120,7 +124,8 @@ class KpiRequestAuditTest {
         Row request = new Row(Map.of(
                 "employee_cycle_id", 21L,
                 "kpi_id", 32L,
-                "status", "PENDING"
+                "status", "PENDING",
+                "request_type", "EXISTING"
         ));
         when(db.find(contains("SELECT employee_cycle_id FROM kpi_request"), eq(45L)))
                 .thenReturn(Optional.of(new Row(Map.of("employee_cycle_id", 21L))));
@@ -136,5 +141,19 @@ class KpiRequestAuditTest {
                 contains("COALESCE(snapshot.category_weightage, 0)"),
                 eq(6L), eq(21L), eq(21L), eq(32L)
         );
+    }
+
+    @Test
+    void existingReviewerQueueRemainsLimitedToExistingKpiRequests() {
+        Db db = mock(Db.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        when(currentUser.employeeId()).thenReturn(12L);
+        KpiRequestService service = new KpiRequestService(
+                db, mock(EmployeeCycles.class), currentUser, mock(NotificationService.class),
+                mock(AuditLog.class), Clock.systemUTC(), mock(KpiLibraryService.class));
+
+        service.pending();
+
+        verify(db).list(contains("q.request_type = 'EXISTING'"), eq(12L));
     }
 }

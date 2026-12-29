@@ -2,6 +2,8 @@
 
 A full-stack appraisal platform for KPI setup, designation mapping, performance cycles, staged reviews, result release, reporting, and audit history.
 
+Employees can also submit custom KPI proposals during goal setting; HR Admin reviews these separately from the existing additional-KPI requests assigned to L1 reviewers.
+
 HR administrators can also manage employee role assignments, roles, application resources, and role-to-permission mappings through the Access Control workspace. Access changes are enforced by backend authorities, not only by frontend navigation.
 
 ## Project documentation

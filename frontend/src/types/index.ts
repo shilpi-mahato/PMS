@@ -203,6 +203,29 @@ export interface KpiOption {
   categoryWeightage: number;
 }
 
+export interface CustomKpiCategoryOption {
+  id: number;
+  name: string;
+}
+
+export interface CustomKpiRequest {
+  id: number;
+  employeeCycleId: number;
+  cycleName: string;
+  employeeCode: string;
+  employeeName: string;
+  proposedName: string;
+  proposedDescription: string;
+  suggestedCategory: string;
+  measurementCriteria: string;
+  justification: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reviewComment: string | null;
+  kpiId: number | null;
+  resolvedCategory: string | null;
+  availableCategories: CustomKpiCategoryOption[];
+}
+
 export interface DesignationOption {
   id: number;
   name: string;

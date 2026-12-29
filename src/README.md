@@ -153,6 +153,7 @@ V21	Index L3 reviewer work queue
 V22	Login attempts
 V23	Allow unweighted additional KPIs
 V24	Complete Access Control reference data and system-resource safeguards
+V25	Add custom KPI request fields, queue indexes, and HR review permissions
 Always inspect migration SQL before applying it to an existing database. Back up production data before migration and test upgrades against a copy of the current schema/data.
 Main data concepts
 The schema and entities cover these logical areas:
@@ -176,8 +177,10 @@ HR creates a cycle with a review schedule. Before launch, the launch-preview end
 8.4 Review stages
 The supplied implementation includes self-review and the staged reviewer workflow, including L1, L2 and the later-added L3 stage. A reviewer should only act on employees assigned to them and only after the preceding workflow stage is complete. Draft operations save work without final submission; submit operations finalize the relevant evaluation according to workflow rules.
 8.5 Additional KPI requests
-An employee can request an additional KPI from the available options with a reason. The assigned reviewer makes an approval/rejection decision with a comment. Approved additional KPIs are associated with the employee's cycle record.
-8.6 Deadlines and background processing
+An employee can request an additional KPI from the available options with a reason. The assigned L1 reviewer makes an approval/rejection decision with a comment. Approved additional KPIs are associated with the employee's cycle record. This existing workflow remains separate from custom KPI proposals.
+8.6 Custom KPI requests
+During goal setting, an employee can submit multiple distinct proposals for KPIs not in the existing library and view their statuses and HR review comments. Pending proposals with substantially identical names are blocked for the same employee-cycle. Only HR Admin can review the dedicated queue. Approval requires an active category in the employee's department; it reuses an equivalent KPI in that category or creates one, then adds it to only the requesting employee's current `employee_cycle_kpi` snapshot transactionally. Rejection retains its review comment, reviewer, timestamp, and audit history. The nightly job expires only existing-KPI requests; custom proposals remain pending until HR decides them.
+8.7 Deadlines and background processing
 The appraisal package contains deadline services and DeadlineJob. The job processes overdue workflow stages according to the configured business rules. Review deadline extensions and reopen actions are handled through cycle operations and are expected to be audited.
 8.7 HR release and cycle close
 The cycle operations API exposes release and close operations. Release is the transition that makes results available to employees; close makes the cycle read-only. Release is enforced by the backend and cannot be bypassed with an `allowIncomplete` parameter. Every eligible employee must have submitted Self, L1, L2, and L3 evaluations with valid scores, and the final rating must match the L3 score. Incomplete or missed reviews block release with a conflict response identifying pending stages. The frontend also disables the release action while the cycle is not ready, but the backend remains authoritative.
@@ -252,13 +255,20 @@ PUT	/my/appraisals/{id}/draft	Save own self-review draft
 POST	/my/appraisals/{id}/submit	Submit own self-review
 GET	/my/appraisals/{id}/kpi-options	List additional KPI options
 POST	/my/appraisals/{id}/kpi-requests	Request additional KPI
+GET	/my/appraisals/{employeeCycleId}/custom-kpi-categories	List active KPI categories for a custom proposal
+GET	/my/appraisals/{employeeCycleId}/custom-kpi-requests	List the employee's custom request history
+POST	/my/appraisals/{employeeCycleId}/custom-kpi-requests	Submit a custom KPI proposal during goal setting (HTTP 201)
 GET	/reviews/pending	List reviews assigned to current reviewer
 GET	/reviews/kpi-requests	List KPI requests awaiting reviewer decision
 POST	/reviews/kpi-requests/{id}/decision	Approve/reject KPI request
+GET	/kpi-requests/custom	List pending custom KPI proposals for HR Admin
+POST	/kpi-requests/custom/{requestId}/decision	Approve/reject a proposal (HTTP 204)
 GET	/reviews/{id}/{stage}	Get assigned appraisal for a stage
 PUT	/reviews/{id}/{stage}/draft	Save reviewer draft
 POST	/reviews/{id}/{stage}/submit	Submit reviewer evaluation
 The {stage} path value is parsed using the Stage domain enum. Use the exact enum values defined in the source rather than guessing stage strings.
+
+Employee custom-request reads require `MY_APPRAISAL:VIEW`; submission requires `MY_APPRAISAL:CREATE`. Requests are scoped to the signed-in employee-cycle owner, and Director access is denied. HR review requires `HR_ADMIN` plus `KPI_REQUESTS:VIEW` or `KPI_REQUESTS:APPROVE`. Submission fields are `proposedName`, `description`, `suggestedCategory`, `measurementCriteria`, and `justification`. A decision requires `approve` and a non-blank `comment`; approval additionally requires an active `categoryId`.
 10.8 Reports - /api/v1/reports
 Method	Endpoint	Purpose
 GET	/scores?cycleId={id}	Paged score report for a cycle
@@ -292,7 +302,7 @@ PUT	/roles/{roleId}/permissions	EDIT	Transactionally replace active grants
 GET	/employees/{employeeId}/roles	VIEW	Read employee role assignments
 PUT	/employees/{employeeId}/roles	EDIT	Replace employee role assignments
 
-The Access Control implementation reuses the five RBAC tables created in V6. V24 adds `resource_master.is_system_resource`, marks critical existing roles/resources, and idempotently seeds missing Dashboard/Notifications resources and permissions. Role/resource records are deactivated, never physically deleted. `HR_ADMIN` cannot lose its Access Control VIEW/EDIT grants; the last enabled human HR administrator cannot be unassigned. Permission mapping changes lock the role and relevant reference rows in stable order and are audited. User-account administration also requires `HR_ADMIN` in addition to `USER_ADMIN:*`, preventing a custom permission mapping from becoming a role-escalation path. JWT authentication reloads current database authorities on each request, so changes apply without a restart.
+The Access Control implementation reuses the five RBAC tables created in V6. V24 adds `resource_master.is_system_resource`, marks critical existing roles/resources, and idempotently seeds missing Dashboard/Notifications resources and permissions. V25 adds custom KPI request support and seeds `KPI_REQUESTS:VIEW` and `KPI_REQUESTS:APPROVE` for HR Admin. Role/resource records are deactivated, never physically deleted. `HR_ADMIN` cannot lose its Access Control VIEW/EDIT grants; the last enabled human HR administrator cannot be unassigned. Permission mapping changes lock the role and relevant reference rows in stable order and are audited. User-account administration also requires `HR_ADMIN` in addition to `USER_ADMIN:*`, preventing a custom permission mapping from becoming a role-escalation path. JWT authentication reloads current database authorities on each request, so changes apply without a restart.
 
 10.12 Audit - /api/v1/audit
 Method	Endpoint	Purpose
