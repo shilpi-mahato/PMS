@@ -141,6 +141,107 @@ describe("cycle deadline extensions", () => {
   });
 });
 
+describe("reviewer assignment options", () => {
+  it("offers active non-CEO L1/L2 choices and CEO-only L3 choices", async () => {
+    const draftCycle = { ...cycle, status: "DRAFT" as const };
+    apiMock.mockImplementation(async (path) => {
+      if (path.startsWith("/cycles?")) {
+        return { items: [draftCycle], page: 0, size: 20, total: 1 } as never;
+      }
+      if (path.startsWith("/cycles/5/reviewers?")) {
+        return {
+          items: [
+            {
+              employeeId: 20,
+              employeeCode: "E020",
+              employeeName: "Employee",
+              l1Code: "E021",
+              l2Code: "E022",
+              l3Code: "E023",
+            },
+          ],
+          page: 0,
+          size: 20,
+          total: 1,
+        } as never;
+      }
+      if (path.startsWith("/employees?")) {
+        return {
+          items: [
+            {
+              id: 20,
+              employeeCode: "E020",
+              firstName: "Employee",
+              lastName: "Subject",
+              designationCode: "ANALYST",
+            },
+            {
+              id: 21,
+              employeeCode: "E021",
+              firstName: "Active",
+              lastName: "Manager",
+              designationCode: "MANAGER",
+            },
+            {
+              id: 22,
+              employeeCode: "E022",
+              firstName: "Active",
+              lastName: "Director",
+              designationCode: "MANAGER",
+            },
+            {
+              id: 23,
+              employeeCode: "E023",
+              firstName: "Chief",
+              lastName: "Executive",
+              designationCode: "DIRECTOR",
+            },
+          ],
+          page: 0,
+          size: 100,
+          total: 4,
+        } as never;
+      }
+      throw new Error(`Unexpected API request: ${path}`);
+    });
+
+    render(
+      <MemoryRouter>
+        <CycleManagementPage
+          authorities={[
+            "CYCLES:VIEW",
+            "REVIEWER_ASSIGNMENT:VIEW",
+            "REVIEWER_ASSIGNMENT:EDIT",
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    const l1 = await screen.findByRole("combobox", {
+      name: "L1 reviewer for E020",
+    });
+    const l2 = screen.getByRole("combobox", {
+      name: "L2 reviewer for E020",
+    });
+    const l3 = screen.getByRole("combobox", {
+      name: "L3 reviewer for E020",
+    });
+
+    expect(
+      within(l1).getByRole("option", { name: /E021/ }),
+    ).toBeInTheDocument();
+    expect(within(l1).queryByRole("option", { name: /E023/ })).toBeNull();
+    expect(within(l2).queryByRole("option", { name: /E023/ })).toBeNull();
+    expect(
+      within(l3).getByRole("option", { name: /E023/ }),
+    ).toBeInTheDocument();
+    expect(within(l3).queryByRole("option", { name: /E021/ })).toBeNull();
+    expect(
+      apiMock.mock.calls.some(([path]) => path.includes("status=ACTIVE")),
+    ).toBe(true);
+  });
+});
+
 describe("cycle result release", () => {
   it("keeps Release disabled until the backend reports every review is complete", async () => {
     render(

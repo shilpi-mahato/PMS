@@ -5,9 +5,11 @@ import com.pms.performance_management_system.common.audit.AuditLog;
 import com.pms.performance_management_system.common.Db.Db;
 import com.pms.performance_management_system.common.Db.Row;
 import com.pms.performance_management_system.common.exception_handling.BusinessRuleException;
+import com.pms.performance_management_system.common.exception_handling.ConflictException;
 import com.pms.performance_management_system.common.exception_handling.ResourceNotFoundException;
 import com.pms.performance_management_system.common.security.CurrentUser;
 import com.pms.performance_management_system.notification.NotificationService;
+import com.pms.performance_management_system.performance_cycle_management.entity.CycleSchedule;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -55,12 +57,21 @@ public class LaunchService {
     }
 
     public Plan launch(long cycleId) {
-        Row cycle = cycle(cycleId, " FOR UPDATE");
+        db.list("SELECT cycle_id FROM performance_cycle ORDER BY cycle_id FOR UPDATE");
+        Row cycle = cycle(cycleId, "");
         if (!"DRAFT".equals(cycle.str("status"))) {
             throw new BusinessRuleException("Only a draft cycle can be launched");
         }
-        if (LocalDate.now(clock).isAfter(cycle.date("goal_setting_end"))) {
-            throw new BusinessRuleException("Goal-setting end is in the past; update the dates first");
+        CycleSchedule schedule = schedule(cycle);
+        String scheduleProblem = schedule.problem(LocalDate.now(clock));
+        if (scheduleProblem != null) {
+            throw new BusinessRuleException(scheduleProblem);
+        }
+        if (db.count("""
+                SELECT COUNT(*) AS n FROM performance_cycle
+                WHERE cycle_id <> ? AND review_period_start <= ? AND review_period_end >= ?""",
+                cycleId, schedule.periodEnd(), schedule.periodStart()) > 0) {
+            throw new ConflictException("The period overlaps another cycle.");
         }
         // Mapping and library edits lock the department row, so this freezes them until commit.
         db.list("SELECT department_id FROM department ORDER BY department_id FOR UPDATE");
@@ -79,8 +90,8 @@ public class LaunchService {
         for (Person p : plan.included()) {
             long employeeCycleId = db.insert("""
                     INSERT INTO employee_cycle (cycle_id, employee_id, department_id, designation_id,
-                        l1_reviewer_id, l2_reviewer_id, l3_reviewer_id, created_by)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        l1_reviewer_id, l2_reviewer_id, l3_reviewer_id, goal_setting_completed, created_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, ?)""",
                     cycleId, p.employeeId(), p.departmentId(), p.designationId(), p.l1(), p.l2(), p.l3(), userId);
             copyKpis(employeeCycleId, p.designationId(), userId);
             notifications.notify(p.employeeId(), "CYCLE_LAUNCHED", "Your appraisal has started",
@@ -107,14 +118,25 @@ public class LaunchService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cycle not found"));
     }
 
+    private static CycleSchedule schedule(Row cycle) {
+        return new CycleSchedule(
+                cycle.date("review_period_start"),
+                cycle.date("review_period_end"),
+                cycle.date("goal_setting_end"),
+                cycle.date("self_review_end"),
+                cycle.date("l1_review_end"),
+                cycle.date("l2_review_end"),
+                cycle.date("l3_review_end"));
+    }
+
     private Plan plan(Row cycle, String lock) {
         LocalDate latestJoining = cycle.date("review_period_end").minusDays(MIN_TENURE_DAYS);
         List<Row> employees = db.list("""
                 SELECT e.employee_id, e.employee_code, CONCAT(e.first_name, ' ', e.last_name) AS name,
                        e.department_id, e.designation_id, e.date_of_joining,
-                       COALESCE(o.l1_reviewer_id, e.tech_lead_id) AS l1,
-                       COALESCE(o.l2_reviewer_id, e.manager_id) AS l2,
-                       COALESCE(o.l3_reviewer_id, m.manager_id) AS l3
+                       COALESCE(o.l1_reviewer_id, e.manager_id) AS l1,
+                       COALESCE(o.l2_reviewer_id, m.manager_id) AS l2,
+                       o.l3_reviewer_id AS l3
                 FROM employee e
                 JOIN designation d ON d.designation_id = e.designation_id
                 LEFT JOIN employee m ON m.employee_id = e.manager_id
@@ -124,6 +146,7 @@ public class LaunchService {
                 ORDER BY e.employee_code""" + lock, cycle.id("cycle_id"));
         Map<Long, Boolean> active = new HashMap<>();
         Set<Long> directors = new HashSet<>();
+        Set<Long> activeDirectors = new HashSet<>();
         db.list("""
                 SELECT e.employee_id, e.employment_status, d.designation_code
                 FROM employee e
@@ -133,19 +156,26 @@ public class LaunchService {
                     active.put(employeeId, "ACTIVE".equals(r.str("employment_status")));
                     if ("DIRECTOR".equals(r.str("designation_code"))) {
                         directors.add(employeeId);
+                        if ("ACTIVE".equals(r.str("employment_status"))) {
+                            activeDirectors.add(employeeId);
+                        }
                     }
                 });
+        Long defaultL3 = activeDirectors.size() == 1 ? activeDirectors.iterator().next() : null;
 
         Map<Long, String> mappingProblems = new HashMap<>();
         Plan plan = new Plan(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         for (Row e : employees) {
+            Long l3 = e.id("l3") == null ? defaultL3 : e.id("l3");
             Person p = new Person(e.num("employee_id"), e.str("employee_code"), e.str("name"),
-                    e.num("department_id"), e.num("designation_id"), e.id("l1"), e.id("l2"), e.id("l3"));
+                    e.num("department_id"), e.num("designation_id"), e.id("l1"), e.id("l2"), l3);
             if (e.date("date_of_joining").isAfter(latestJoining)) {
                 plan.skipped().add(issue(p, "Joined less than " + MIN_TENURE_DAYS + " days before cycle end"));
                 continue;
             }
-            String problem = reviewerProblem(p, active, directors);
+            String problem = activeDirectors.size() == 1
+                    ? reviewerProblem(p, active, directors)
+                    : "Exactly one active CEO must be available as the L3 reviewer";
             if (problem == null) {
                 problem = mappingProblems.computeIfAbsent(p.designationId(), this::mappingProblem);
                 problem = problem.isEmpty() ? null : problem;
@@ -168,14 +198,14 @@ public class LaunchService {
         if (chain.stream().anyMatch(Objects::isNull)) {
             return "L1, L2 and L3 reviewers are all required";
         }
+        if (directors.contains(p.l1()) || directors.contains(p.l2())) {
+            return "The CEO can only be assigned as the L3 reviewer";
+        }
         if (chain.stream().distinct().count() != 3 || chain.contains(p.employeeId())) {
             return "Reviewers must be three different people, not the employee";
         }
         if (!chain.stream().allMatch(id -> active.getOrDefault(id, false))) {
             return "A reviewer is inactive";
-        }
-        if (directors.contains(p.l1()) || directors.contains(p.l2())) {
-            return "The CEO can only be assigned as the L3 reviewer";
         }
         return directors.contains(p.l3()) ? null : "The L3 reviewer must be the CEO";
     }

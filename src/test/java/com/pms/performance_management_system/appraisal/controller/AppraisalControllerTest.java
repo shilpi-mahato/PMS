@@ -44,7 +44,7 @@ class AppraisalControllerTest {
         when(appraisals.saveMine(eq(12L), any(AppraisalService.ReviewRequest.class), eq(true)))
                 .thenReturn(new AppraisalService.View(
                         12L, "Annual", "E012", "Taylor Employee", "SELF_SUBMITTED", null,
-                        Map.of(), List.of(), List.of(), Stage.SELF, false, false));
+                        Map.of(), List.of(), List.of(), Stage.SELF, false, false, false, null));
 
         mockMvc.perform(post("/api/v1/my/appraisals/12/submit")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -74,5 +74,13 @@ class AppraisalControllerTest {
                 .andExpect(status().isCreated());
 
         verify(kpiRequests).create(12L, 91L, "Additional assignment");
+    }
+
+    @Test
+    void shouldMarkGoalSettingComplete() throws Exception {
+        mockMvc.perform(post("/api/v1/my/appraisals/12/goals-complete"))
+                .andExpect(status().isNoContent());
+
+        verify(appraisals).markGoalsComplete(12L);
     }
 }

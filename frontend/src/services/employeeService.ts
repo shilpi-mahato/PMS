@@ -26,8 +26,28 @@ export function searchEmployees(query: string, signal?: AbortSignal) {
   return listEmployees(params, signal);
 }
 
-export function listEmployeeOptions() {
-  return api<PageResponse<EmployeeOption>>("/employees?page=0&size=100");
+export async function listEmployeeOptions(signal?: AbortSignal) {
+  const employees: EmployeeOption[] = [];
+  let page = 0;
+  let total = 0;
+  do {
+    const params = new URLSearchParams({
+      page: String(page),
+      size: "100",
+      status: "ACTIVE",
+    });
+    const response = await api<PageResponse<EmployeeOption>>(
+      `/employees?${params}`,
+      { signal },
+    );
+    employees.push(...response.items);
+    total = response.total;
+    if (response.items.length === 0 && employees.length < total) {
+      throw new Error("Could not retrieve all active employee options.");
+    }
+    page += 1;
+  } while (employees.length < total);
+  return employees;
 }
 
 export function saveEmployee(id: number | null, payload: EmployeePayload) {

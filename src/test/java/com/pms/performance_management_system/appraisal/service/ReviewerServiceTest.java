@@ -40,6 +40,21 @@ class ReviewerServiceTest {
     }
 
     @Test
+    void shouldFilterLaunchedAssignmentsUsingTheCycleDesignationSnapshot() {
+        Db db = mock(Db.class);
+        when(db.find(contains("FROM performance_cycle"), eq(5L)))
+                .thenReturn(Optional.of(new Row(Map.of("cycle_id", 5L, "status", "LAUNCHED"))));
+        ReviewerService service = new ReviewerService(
+                db, mock(CurrentUser.class), mock(NotificationService.class), mock(AuditLog.class),
+                Clock.systemUTC());
+
+        service.list(5L, "", 0, 20);
+
+        verify(db).list(contains("JOIN designation d ON d.designation_id = ec.designation_id"),
+                eq(5L), any(), any(), eq(20), eq(0L));
+    }
+
+    @Test
     void shouldSaveOverrideAndAuditValidDraftReviewerAssignment() {
         Db db = mock(Db.class);
         CurrentUser currentUser = mock(CurrentUser.class);

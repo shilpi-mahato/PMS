@@ -62,6 +62,19 @@ public class DeadlineService {
                 .stream().map(r -> r.num("employee_cycle_id")).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<Long> goalSettingReminderEmployeeCycles() {
+        LocalDate today = LocalDate.now(clock);
+        return db.list("""
+                SELECT ec.employee_cycle_id FROM employee_cycle ec
+                JOIN performance_cycle c ON c.cycle_id = ec.cycle_id
+                JOIN employee e ON e.employee_id = ec.employee_id
+                WHERE c.status = 'LAUNCHED' AND ec.removed_at IS NULL
+                  AND e.employment_status = 'ACTIVE' AND ec.goal_setting_completed = FALSE
+                  AND c.goal_setting_end IN (?, ?)""", today.plusDays(3), today.plusDays(1))
+                .stream().map(r -> r.num("employee_cycle_id")).toList();
+    }
+
     /** Auto-submits a complete overdue draft, otherwise marks it missed and tells HR. */
     public void processOverdue(long employeeCycleId) {
         Row ec = employeeCycles.lock(employeeCycleId);
@@ -89,8 +102,9 @@ public class DeadlineService {
 
     /** Reminds the pending person 3 days and 1 day before the deadline. */
     public void remind(long employeeCycleId) {
-        Row ec = employeeCycles.get(employeeCycleId);
+        Row ec = employeeCycles.lock(employeeCycleId);
         if ("RELEASED".equals(ec.str("progress_status")) || ec.date("removed_at") != null
+                || !"ACTIVE".equals(ec.str("employment_status"))
                 || !List.of("LAUNCHED", "RELEASED").contains(ec.str("cycle_status"))) {
             return;
         }
@@ -104,5 +118,35 @@ public class DeadlineService {
                         "REMIND:" + employeeCycleId + ":" + stage + ":" + due + ":" + days);
             }
         });
+    }
+
+    /** Reminds an active employee who has not marked goal setting complete. */
+    public void remindGoalSetting(long employeeCycleId) {
+        Row ec = employeeCycles.lock(employeeCycleId);
+        if (!"LAUNCHED".equals(ec.str("cycle_status"))
+                || !"ACTIVE".equals(ec.str("employment_status"))
+                || ec.date("removed_at") != null
+                || !Boolean.FALSE.equals(goalSettingCompleted(ec))) {
+            return;
+        }
+        LocalDate due = ec.date("goal_setting_end");
+        long days = due.toEpochDay() - LocalDate.now(clock).toEpochDay();
+        if (days == 3 || days == 1) {
+            notifications.notify(ec.num("employee_id"), "GOAL_SETTING_REMINDER",
+                    "Goal-setting deadline approaching",
+                    "Complete goal setting for " + ec.str("cycle_name") + " by " + due + ".",
+                    ec.num("cycle_id"), employeeCycleId,
+                    "GOAL_SETTING:" + employeeCycleId + ":" + due + ":" + days);
+        }
+    }
+
+    private static Boolean goalSettingCompleted(Row ec) {
+        Object value = ec.values().get("goal_setting_completed");
+        if (value == null) {
+            return null;
+        }
+        return value instanceof Boolean completed
+                ? completed
+                : ((Number) value).intValue() != 0;
     }
 }

@@ -203,6 +203,9 @@ describe("My appraisals", () => {
       await screen.findByText(/Self-review opens the following day/),
     ).toBeInTheDocument();
     expect(
+      screen.getByRole("button", { name: "Mark Goals Complete" }),
+    ).toBeEnabled();
+    expect(
       screen.getByRole("combobox", { name: "Rating (1–5)" }),
     ).toBeDisabled();
     expect(
@@ -216,6 +219,51 @@ describe("My appraisals", () => {
         name: "Learning · Coaching · supplemental, not scored",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("marks goal setting complete without making extra KPI requests mandatory", async () => {
+    let completed = false;
+    mockAppraisalApi(async (path, init) => {
+      if (path === "/my/appraisals/1/goals-complete") {
+        expect(init?.method).toBe("POST");
+        completed = true;
+        return undefined;
+      }
+      if (path === "/my/appraisals/1") {
+        return {
+          ...releasedView,
+          progress: "NOT_STARTED",
+          finalRating: null,
+          goalSettingOpen: true,
+          goalSettingCompleted: completed,
+          editable: false,
+          kpis: [],
+          evaluations: [],
+        } as never;
+      }
+      if (path.startsWith("/my/appraisals?")) {
+        return { items: [appraisal], page: 0, size: 20, total: 1 } as never;
+      }
+      throw new Error(`Unexpected API request: ${path}`);
+    });
+
+    render(
+      <MemoryRouter>
+        <AppraisalWorkspace
+          authorities={["MY_APPRAISAL:VIEW", "MY_APPRAISAL:EDIT"]}
+          mode="self"
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Mark Goals Complete" }),
+    );
+
+    expect(
+      await screen.findByText("Goals marked complete."),
+    ).toBeInTheDocument();
+    expect(completed).toBe(true);
   });
 
   it("submits a separate custom KPI request and displays its HR decision history", async () => {

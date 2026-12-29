@@ -736,24 +736,24 @@ function ReviewerAssignmentPanel({
         ]);
         setAssignments(rows.items);
         setTotal(rows.total);
-        setEmployees(employeePage.items);
+        setEmployees(employeePage);
         setReviewerValues(
           Object.fromEntries(
             rows.items.map((row) => [
               row.employeeId,
               {
                 l1: String(
-                  employeePage.items.find(
+                  employeePage.find(
                     (employee) => employee.employeeCode === row.l1Code,
                   )?.id ?? "",
                 ),
                 l2: String(
-                  employeePage.items.find(
+                  employeePage.find(
                     (employee) => employee.employeeCode === row.l2Code,
                   )?.id ?? "",
                 ),
                 l3: String(
-                  employeePage.items.find(
+                  employeePage.find(
                     (employee) => employee.employeeCode === row.l3Code,
                   )?.id ?? "",
                 ),
@@ -957,10 +957,23 @@ function ReviewerAssignmentPanel({
                       const name = `l${index + 1}` as "l1" | "l2" | "l3";
                       const currentId =
                         reviewerValues[assignment.employeeId]?.[name] ?? "";
+                      const eligibleEmployees = employees
+                        .filter((employee) =>
+                          name === "l3"
+                            ? employee.designationCode === "DIRECTOR"
+                            : employee.designationCode !== "DIRECTOR",
+                        )
+                        .filter(
+                          (employee) => employee.id !== assignment.employeeId,
+                        );
+                      const selectedEmployee = employees.find(
+                        (employee) => String(employee.id) === currentId,
+                      );
                       return (
                         <td key={field}>
                           {canEdit ? (
                             <select
+                              aria-label={`${name.toUpperCase()} reviewer for ${assignment.employeeCode}`}
                               name={name}
                               form={`assign-${assignment.employeeId}`}
                               value={currentId}
@@ -979,23 +992,24 @@ function ReviewerAssignmentPanel({
                               }
                             >
                               <option value="">Select reviewer</option>
-                              {employees
-                                .filter(
+                              {currentId &&
+                                !eligibleEmployees.some(
                                   (employee) =>
-                                    name === "l3"
-                                      ? employee.designationCode === "DIRECTOR"
-                                      : employee.designationCode !== "DIRECTOR",
-                                )
-                                .filter(
-                                  (employee) =>
-                                    employee.id !== assignment.employeeId,
-                                )
-                                .map((employee) => (
-                                  <option value={employee.id} key={employee.id}>
-                                    {employee.employeeCode} ·{" "}
-                                    {employee.firstName} {employee.lastName}
+                                    String(employee.id) === currentId,
+                                ) && (
+                                  <option value={currentId} disabled>
+                                    {selectedEmployee
+                                      ? `${selectedEmployee.employeeCode} · ${selectedEmployee.firstName} ${selectedEmployee.lastName}`
+                                      : `Employee ${currentId}`}{" "}
+                                    — choose an eligible active reviewer
                                   </option>
-                                ))}
+                                )}
+                              {eligibleEmployees.map((employee) => (
+                                <option value={employee.id} key={employee.id}>
+                                  {employee.employeeCode} · {employee.firstName}{" "}
+                                  {employee.lastName}
+                                </option>
+                              ))}
                             </select>
                           ) : (
                             assignment[field] || "—"

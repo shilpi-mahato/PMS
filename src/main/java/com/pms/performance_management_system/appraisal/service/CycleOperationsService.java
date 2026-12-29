@@ -211,6 +211,19 @@ public class CycleOperationsService {
         if (dueDate.isBefore(LocalDate.now(clock))) {
             throw new BusinessRuleException("The new due date cannot be in the past");
         }
+        LocalDate previousDeadline = stage == Stage.SELF
+                ? ec.date("goal_setting_end")
+                : ec.date(Stage.values()[stage.ordinal() - 1].deadlineColumn);
+        if (!dueDate.isAfter(previousDeadline)) {
+            throw new BusinessRuleException("The reopened deadline must follow the previous stage deadline");
+        }
+        for (int i = stage.ordinal() + 1; i < Stage.values().length; i++) {
+            Stage laterStage = Stage.values()[i];
+            if (!dueDate.isBefore(ec.date(laterStage.deadlineColumn))) {
+                throw new BusinessRuleException("The reopened deadline conflicts with the " + laterStage
+                        + " deadline; extend the cycle deadlines first");
+            }
+        }
         int reached = Stage.waitingFor(ec.str("progress_status")).map(Stage::ordinal).orElse(Stage.values().length);
         boolean exists = db.count("""
                 SELECT COUNT(*) AS n FROM evaluation WHERE employee_cycle_id = ? AND evaluation_type = ?

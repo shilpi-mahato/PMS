@@ -22,13 +22,14 @@ public class DeadlineJob {
         log.info("Deadline job starting");
         systemContext.execute(() -> {
             deadlines.housekeeping();
-            forEach(deadlines::processOverdue);
-            forEach(deadlines::remind);
+            forEach(deadlines.openEmployeeCycles(), deadlines::processOverdue);
+            forEach(deadlines.openEmployeeCycles(), deadlines::remind);
+            forEach(deadlines.goalSettingReminderEmployeeCycles(), deadlines::remindGoalSetting);
         });
     }
 
-    private void forEach(LongConsumer action) {
-        for (long id : deadlines.openEmployeeCycles()) {
+    private void forEach(java.util.List<Long> ids, LongConsumer action) {
+        for (long id : ids) {
             try {
                 action.accept(id);
             } catch (RuntimeException ex) {

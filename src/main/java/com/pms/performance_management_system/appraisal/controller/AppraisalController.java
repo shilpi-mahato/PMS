@@ -79,6 +79,13 @@ public class AppraisalController {
         return appraisals.saveMine(id, body.toRequest(), true);
     }
 
+    @PostMapping("/my/appraisals/{id}/goals-complete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('MY_APPRAISAL:EDIT') and !@currentUser.isDirector()")
+    public void markGoalsComplete(@PathVariable long id) {
+        appraisals.markGoalsComplete(id);
+    }
+
     @GetMapping("/my/appraisals/{id}/kpi-options")
     @PreAuthorize("hasAuthority('MY_APPRAISAL:VIEW') and !@currentUser.isDirector()")
     public List<KpiRequestService.Option> options(@PathVariable long id) {

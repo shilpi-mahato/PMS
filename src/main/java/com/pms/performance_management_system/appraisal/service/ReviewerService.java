@@ -46,15 +46,20 @@ public class ReviewerService {
                 JOIN designation d ON d.designation_id = e.designation_id
                 LEFT JOIN employee m ON m.employee_id = e.manager_id
                 LEFT JOIN cycle_reviewer_override o ON o.employee_id = e.employee_id AND o.cycle_id = ?
-                LEFT JOIN employee r1 ON r1.employee_id = COALESCE(o.l1_reviewer_id, e.tech_lead_id)
-                LEFT JOIN employee r2 ON r2.employee_id = COALESCE(o.l2_reviewer_id, e.manager_id)
-                LEFT JOIN employee r3 ON r3.employee_id = COALESCE(o.l3_reviewer_id, m.manager_id)
+                LEFT JOIN employee r1 ON r1.employee_id = COALESCE(o.l1_reviewer_id, e.manager_id)
+                LEFT JOIN employee r2 ON r2.employee_id = COALESCE(o.l2_reviewer_id, m.manager_id)
+                LEFT JOIN employee r3 ON r3.employee_id = COALESCE(o.l3_reviewer_id, (
+                    SELECT CASE WHEN COUNT(*) = 1 THEN MIN(ce.employee_id) END
+                    FROM employee ce
+                    JOIN designation cd ON cd.designation_id = ce.designation_id
+                    WHERE ce.employment_status = 'ACTIVE' AND cd.designation_code = 'DIRECTOR'
+                ))
                 WHERE e.employment_status = 'ACTIVE' AND e.is_appraisal_exempt = FALSE
                   AND d.designation_code <> 'DIRECTOR'
                 """ : """
                 FROM employee_cycle ec
                 JOIN employee e ON e.employee_id = ec.employee_id
-                JOIN designation d ON d.designation_id = e.designation_id
+                JOIN designation d ON d.designation_id = ec.designation_id
                 JOIN employee r1 ON r1.employee_id = ec.l1_reviewer_id
                 JOIN employee r2 ON r2.employee_id = ec.l2_reviewer_id
                 JOIN employee r3 ON r3.employee_id = ec.l3_reviewer_id
@@ -120,11 +125,17 @@ public class ReviewerService {
 
     private void apply(Row cycle, long employeeId, long l1, long l2, long l3, String reason) {
         long cycleId = cycle.num("cycle_id");
-        if (db.count("""
-                SELECT COUNT(*) AS n
-                FROM employee e
+        String subjectDesignation = "DRAFT".equals(cycle.str("status")) ? """
+                SELECT COUNT(*) AS n FROM employee e
                 JOIN designation d ON d.designation_id = e.designation_id
-                WHERE e.employee_id = ? AND d.designation_code = 'DIRECTOR'""", employeeId) > 0) {
+                WHERE e.employee_id = ? AND d.designation_code = 'DIRECTOR'""" : """
+                SELECT COUNT(*) AS n FROM employee_cycle ec
+                JOIN designation d ON d.designation_id = ec.designation_id
+                WHERE ec.cycle_id = ? AND ec.employee_id = ? AND d.designation_code = 'DIRECTOR'""";
+        long directorSubjectCount = "DRAFT".equals(cycle.str("status"))
+                ? db.count(subjectDesignation, employeeId)
+                : db.count(subjectDesignation, cycleId, employeeId);
+        if (directorSubjectCount > 0) {
             throw new BusinessRuleException("The CEO does not receive an appraisal");
         }
         List<Long> chain = List.of(l1, l2, l3);
