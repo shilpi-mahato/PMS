@@ -86,9 +86,7 @@ describe("application routes", () => {
         name: "Change your temporary password",
       }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByLabelText("Current password"),
-    ).toBeRequired();
+    expect(screen.getByLabelText("Current password")).toBeRequired();
     expect(
       screen.queryByRole("navigation", { name: "Workspace pages" }),
     ).not.toBeInTheDocument();
@@ -148,48 +146,50 @@ describe("application routes", () => {
     }> = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation(
-        async (input: RequestInfo | URL, init?: RequestInit) => {
-          const url = String(input);
-          requests.push({
-            url,
-            init,
-            authorization: new Headers(init?.headers).get("Authorization"),
-          });
-          if (url.endsWith("/auth/me")) {
-            const authorization = new Headers(init?.headers).get(
-              "Authorization",
+      vi
+        .fn()
+        .mockImplementation(
+          async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            requests.push({
+              url,
+              init,
+              authorization: new Headers(init?.headers).get("Authorization"),
+            });
+            if (url.endsWith("/auth/me")) {
+              const authorization = new Headers(init?.headers).get(
+                "Authorization",
+              );
+              const user =
+                authorization === "Bearer replacement-token"
+                  ? currentUser
+                  : { ...currentUser, mustChangePassword: true };
+              return new Response(JSON.stringify(user), { status: 200 });
+            }
+            if (url.endsWith("/auth/change-password")) {
+              return new Response(null, { status: 204 });
+            }
+            if (url.endsWith("/auth/login")) {
+              const body = JSON.parse(String(init?.body)) as {
+                username: string;
+                password: string;
+              };
+              return body.username === "bootstrap-admin" &&
+                body.password === "NewPassword123!"
+                ? new Response(JSON.stringify({ token: "replacement-token" }), {
+                    status: 200,
+                  })
+                : new Response(
+                    JSON.stringify({ message: "Invalid username or password" }),
+                    { status: 401 },
+                  );
+            }
+            return new Response(
+              JSON.stringify({ items: [], page: 0, size: 8, total: 0 }),
+              { status: 200 },
             );
-            const user =
-              authorization === "Bearer replacement-token"
-                ? currentUser
-                : { ...currentUser, mustChangePassword: true };
-            return new Response(JSON.stringify(user), { status: 200 });
-          }
-          if (url.endsWith("/auth/change-password")) {
-            return new Response(null, { status: 204 });
-          }
-          if (url.endsWith("/auth/login")) {
-            const body = JSON.parse(String(init?.body)) as {
-              username: string;
-              password: string;
-            };
-            return body.username === "bootstrap-admin" &&
-              body.password === "NewPassword123!"
-              ? new Response(JSON.stringify({ token: "replacement-token" }), {
-                  status: 200,
-                })
-              : new Response(
-                  JSON.stringify({ message: "Invalid username or password" }),
-                  { status: 401 },
-                );
-          }
-          return new Response(
-            JSON.stringify({ items: [], page: 0, size: 8, total: 0 }),
-            { status: 200 },
-          );
-        },
-      ),
+          },
+        ),
     );
 
     render(<App />);
@@ -214,9 +214,8 @@ describe("application routes", () => {
     ).toBeInTheDocument();
     expect(sessionStorage.getItem("pms.access-token")).toBeNull();
     expect(
-      requests.find((request) =>
-        request.url.endsWith("/auth/change-password"),
-      )?.authorization,
+      requests.find((request) => request.url.endsWith("/auth/change-password"))
+        ?.authorization,
     ).toBe("Bearer test-token");
 
     fireEvent.change(screen.getByLabelText("Username"), {
@@ -248,8 +247,7 @@ describe("application routes", () => {
       requests.some(
         (request) =>
           request.url.endsWith("/auth/login") &&
-          JSON.parse(String(request.init?.body)).password ===
-            "NewPassword123!",
+          JSON.parse(String(request.init?.body)).password === "NewPassword123!",
       ),
     ).toBe(true);
     expect(

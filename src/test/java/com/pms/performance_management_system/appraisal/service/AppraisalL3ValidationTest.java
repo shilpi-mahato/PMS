@@ -42,48 +42,45 @@ import org.junit.jupiter.api.Test;
 class AppraisalL3ValidationTest {
 
     @Test
-    void nonDirectorCannotOpenAnAssignedL3Review() {
+    void assignedL3ReviewerCanOpenHistoricalReviewRegardlessOfCurrentDesignation() {
         Db db = mock(Db.class);
         EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         AppraisalService service = service(db, employeeCycles, currentUser);
         Row employeeCycle = new Row(Map.of(
                 "employee_cycle_id", 12L,
+                "goal_setting_end", LocalDate.of(2026, 12, 31),
                 "l3_reviewer_id", 8L
         ));
         when(employeeCycles.get(12L)).thenReturn(employeeCycle);
+        when(employeeCycles.dueDate(eq(employeeCycle), any())).thenReturn(LocalDate.of(2026, 12, 31));
         when(currentUser.employeeId()).thenReturn(8L);
         when(currentUser.isDirector()).thenReturn(false);
 
-        assertThatThrownBy(() -> service.review(12L, Stage.L3))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessage("Appraisal not found");
-
-        verifyNoInteractions(db);
+        assertThat(service.review(12L, Stage.L3).id()).isEqualTo(12L);
     }
 
     @Test
-    void directorCannotOpenAnL1Review() {
+    void assignedL1ReviewerCanOpenHistoricalReviewRegardlessOfCurrentDesignation() {
         Db db = mock(Db.class);
         EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         AppraisalService service = service(db, employeeCycles, currentUser);
-        when(employeeCycles.get(12L)).thenReturn(new Row(Map.of(
+        Row employeeCycle = new Row(Map.of(
                 "employee_cycle_id", 12L,
+                "goal_setting_end", LocalDate.of(2026, 12, 31),
                 "l1_reviewer_id", 8L
-        )));
+        ));
+        when(employeeCycles.get(12L)).thenReturn(employeeCycle);
+        when(employeeCycles.dueDate(eq(employeeCycle), any())).thenReturn(LocalDate.of(2026, 12, 31));
         when(currentUser.employeeId()).thenReturn(8L);
         when(currentUser.isDirector()).thenReturn(true);
 
-        assertThatThrownBy(() -> service.review(12L, Stage.L1))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessage("Appraisal not found");
-
-        verifyNoInteractions(db);
+        assertThat(service.review(12L, Stage.L1).id()).isEqualTo(12L);
     }
 
     @Test
-    void nonDirectorDoesNotReceivePendingL3Reviews() {
+    void pendingL3QueueUsesHistoricalReviewerIdWithoutCurrentDesignationGate() {
         Db db = mock(Db.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         AppraisalService service = service(db, mock(EmployeeCycles.class), currentUser);
@@ -96,12 +93,12 @@ class AppraisalL3ValidationTest {
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
 
         assertThat(result.total()).isZero();
-        verify(db).count(contains("? = TRUE AND ec.l3_reviewer_id = ?"), args.capture());
-        assertThat(args.getValue()).containsSubsequence(false, 8L, false, 8L, false, 8L);
+        verify(db).count(contains("ec.l3_reviewer_id = ?"), args.capture());
+        assertThat(args.getValue()).containsSubsequence(8L, 8L, 8L);
     }
 
     @Test
-    void directorPendingQueueIncludesOnlyL3Assignments() {
+    void pendingQueueUsesAllCycleReviewerSnapshotsRegardlessOfCurrentDesignation() {
         Db db = mock(Db.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         AppraisalService service = service(db, mock(EmployeeCycles.class), currentUser);
@@ -114,8 +111,8 @@ class AppraisalL3ValidationTest {
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
 
         assertThat(result.total()).isZero();
-        verify(db).count(contains("? = FALSE AND ec.l1_reviewer_id = ?"), args.capture());
-        assertThat(args.getValue()).containsSubsequence(true, 8L, true, 8L, true, 8L);
+        verify(db).count(contains("ec.l1_reviewer_id = ?"), args.capture());
+        assertThat(args.getValue()).containsSubsequence(8L, 8L, 8L);
     }
 
     @Test
@@ -328,6 +325,84 @@ class AppraisalL3ValidationTest {
         var available = followingDay.myAppraisal(12L);
         assertThat(available.goalSettingOpen()).isFalse();
         assertThat(available.editable()).isTrue();
+    }
+
+    @Test
+    void marksGoalsCompleteForTheActiveEmployeeDuringTheGoalSettingWindow() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        AuditLog audit = mock(AuditLog.class);
+        Row employeeCycle = new Row(Map.ofEntries(
+                Map.entry("employee_cycle_id", 12L),
+                Map.entry("employee_id", 7L),
+                Map.entry("employment_status", "ACTIVE"),
+                Map.entry("cycle_status", "LAUNCHED"),
+                Map.entry("goal_setting_end", LocalDate.of(2026, 12, 30)),
+                Map.entry("goal_setting_completed", false)
+        ));
+        when(employeeCycles.lock(12L)).thenReturn(employeeCycle);
+        when(currentUser.employeeId()).thenReturn(7L);
+        when(currentUser.userId()).thenReturn(9L);
+        AppraisalService service = new AppraisalService(
+                db, employeeCycles, currentUser, mock(NotificationService.class), audit,
+                Clock.fixed(Instant.parse("2026-12-29T12:00:00Z"), ZoneId.of("Asia/Kolkata"))
+        );
+
+        service.markGoalsComplete(12L);
+
+        verify(db).update(contains("goal_setting_completed = TRUE"), any(), any(), eq(9L), eq(12L));
+        verify(audit).record("EMPLOYEE_CYCLE", 12L, "GOAL_SETTING_COMPLETE", 9L, null);
+    }
+
+    @Test
+    void rejectsGoalCompletionAfterTheDeadline() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        when(employeeCycles.lock(12L)).thenReturn(new Row(Map.of(
+                "employee_cycle_id", 12L,
+                "employee_id", 7L,
+                "employment_status", "ACTIVE",
+                "cycle_status", "LAUNCHED",
+                "goal_setting_end", LocalDate.of(2026, 12, 28),
+                "goal_setting_completed", false
+        )));
+        when(currentUser.employeeId()).thenReturn(7L);
+        AppraisalService service = new AppraisalService(
+                db, employeeCycles, currentUser, mock(NotificationService.class), mock(AuditLog.class),
+                Clock.fixed(Instant.parse("2026-12-29T12:00:00Z"), ZoneId.of("Asia/Kolkata"))
+        );
+
+        assertThatThrownBy(() -> service.markGoalsComplete(12L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The goal-setting window is closed");
+
+        verifyNoInteractions(db);
+    }
+
+    @Test
+    void markingGoalsCompleteAgainIsIdempotent() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        when(employeeCycles.lock(12L)).thenReturn(new Row(Map.of(
+                "employee_cycle_id", 12L,
+                "employee_id", 7L,
+                "employment_status", "ACTIVE",
+                "cycle_status", "LAUNCHED",
+                "goal_setting_end", LocalDate.of(2026, 12, 30),
+                "goal_setting_completed", true
+        )));
+        when(currentUser.employeeId()).thenReturn(7L);
+        AppraisalService service = new AppraisalService(
+                db, employeeCycles, currentUser, mock(NotificationService.class), mock(AuditLog.class),
+                Clock.fixed(Instant.parse("2026-12-29T12:00:00Z"), ZoneId.of("Asia/Kolkata"))
+        );
+
+        service.markGoalsComplete(12L);
+
+        verifyNoInteractions(db);
     }
 
     private static AppraisalService service(Db db) {

@@ -267,6 +267,9 @@ class CycleOperationsServiceTest {
                 "cycle_id", 5L,
                 "cycle_status", "LAUNCHED",
                 "progress_status", "L3_SUBMITTED",
+                "goal_setting_end", LocalDate.now().minusDays(10),
+                "l2_review_end", LocalDate.now().minusDays(1),
+                "l3_review_end", LocalDate.now().plusDays(1),
                 "l3_reviewer_id", 8L,
                 "employee_name", "Example Employee",
                 "cycle_name", "Midyear"
@@ -284,6 +287,68 @@ class CycleOperationsServiceTest {
                 eq(LocalDate.now().plusDays(2)), any(), eq(9L), eq(12L), eq("L3")
         );
         verify(db, never()).update(contains("scoring_method = NULL"), any(Object[].class));
+    }
+
+    @Test
+    void allowsReopeningBeforeTheNextCycleStageDeadline() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        LocalDate today = LocalDate.now();
+        Row employeeCycle = new Row(Map.ofEntries(
+                Map.entry("employee_cycle_id", 12L),
+                Map.entry("cycle_id", 5L),
+                Map.entry("cycle_status", "LAUNCHED"),
+                Map.entry("progress_status", "SELF_SUBMITTED"),
+                Map.entry("goal_setting_end", today.minusDays(5)),
+                Map.entry("self_review_end", today.minusDays(1)),
+                Map.entry("l1_review_end", today.plusDays(2)),
+                Map.entry("l2_review_end", today.plusDays(7)),
+                Map.entry("l3_review_end", today.plusDays(12)),
+                Map.entry("l1_reviewer_id", 8L),
+                Map.entry("employee_name", "Example Employee")
+        ));
+        when(employeeCycles.lock(12L)).thenReturn(employeeCycle);
+        when(db.count(contains("status IN ('SUBMITTED', 'MISSED')"), eq(12L), eq("L1"))).thenReturn(1L);
+        when(currentUser.userId()).thenReturn(9L);
+        CycleOperationsService service = new CycleOperationsService(
+                db, employeeCycles, mock(ReleaseReadiness.class), currentUser,
+                mock(NotificationService.class), mock(AuditLog.class), Clock.systemDefaultZone());
+        LocalDate reopenedDeadline = today.plusDays(1);
+
+        service.reopen(12L, Stage.L1, "Correction", reopenedDeadline);
+
+        verify(db).update(contains("due_date_override = ?"), eq(reopenedDeadline),
+                any(), eq(9L), eq(12L), eq("L1"));
+    }
+
+    @Test
+    void rejectsReopeningBeyondTheNextCycleStageDeadline() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        LocalDate today = LocalDate.now();
+        when(employeeCycles.lock(12L)).thenReturn(new Row(Map.ofEntries(
+                Map.entry("employee_cycle_id", 12L),
+                Map.entry("cycle_id", 5L),
+                Map.entry("cycle_status", "LAUNCHED"),
+                Map.entry("progress_status", "SELF_SUBMITTED"),
+                Map.entry("goal_setting_end", today.minusDays(5)),
+                Map.entry("self_review_end", today.minusDays(1)),
+                Map.entry("l1_review_end", today.plusDays(2)),
+                Map.entry("l2_review_end", today.plusDays(7)),
+                Map.entry("l3_review_end", today.plusDays(12))
+        )));
+        CycleOperationsService service = new CycleOperationsService(
+                db, employeeCycles, mock(ReleaseReadiness.class), mock(CurrentUser.class),
+                mock(NotificationService.class), mock(AuditLog.class), Clock.systemDefaultZone());
+
+        assertThatThrownBy(() -> service.reopen(
+                12L, Stage.L1, "Correction", today.plusDays(7)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("conflicts with the L2 deadline")
+                .hasMessageContaining("extend the cycle deadlines first");
+
+        verify(db, never()).update(anyString(), any(Object[].class));
     }
 
     @Test

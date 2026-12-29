@@ -52,7 +52,8 @@ public class AppraisalService {
     public record View(long id, String cycle, String employeeCode, String employeeName, String progress,
                        BigDecimal finalRating, Map<Stage, LocalDate> deadlines,
                        List<Kpi> kpis,
-                       List<Evaluation> evaluations, Stage myStage, boolean editable, boolean goalSettingOpen) {
+                       List<Evaluation> evaluations, Stage myStage, boolean editable, boolean goalSettingOpen,
+                       Boolean goalSettingCompleted, LocalDateTime goalSettingCompletedAt) {
     }
 
     public record Item(long id, String cycle, String employeeCode, String employeeName, String progress,
@@ -102,7 +103,6 @@ public class AppraisalService {
             throw new BusinessRuleException("Review stage must be L1, L2, or L3");
         }
         long me = currentUser.employeeId();
-        boolean director = currentUser.isDirector();
         String like = likePattern(query);
         String status = stage == null ? null : stage.waitingStatus;
         String from = """
@@ -119,14 +119,14 @@ public class AppraisalService {
                     END
                 WHERE c.status IN ('LAUNCHED', 'RELEASED') AND ec.removed_at IS NULL
                   AND ec.progress_status <> 'RELEASED' AND (
-                      (? = FALSE AND ec.l1_reviewer_id = ? AND ec.progress_status = 'SELF_SUBMITTED')
-                   OR (? = FALSE AND ec.l2_reviewer_id = ? AND ec.progress_status = 'L1_SUBMITTED')
-                   OR (? = TRUE AND ec.l3_reviewer_id = ? AND ec.progress_status = 'L2_SUBMITTED'))
+                      (ec.l1_reviewer_id = ? AND ec.progress_status = 'SELF_SUBMITTED')
+                   OR (ec.l2_reviewer_id = ? AND ec.progress_status = 'L1_SUBMITTED')
+                   OR (ec.l3_reviewer_id = ? AND ec.progress_status = 'L2_SUBMITTED'))
                   AND (? IS NULL OR ec.progress_status = ?)
                   AND (c.cycle_name LIKE ? ESCAPE '!' OR e.employee_code LIKE ? ESCAPE '!'
                        OR CONCAT(e.first_name, ' ', e.last_name) LIKE ? ESCAPE '!')
                 """;
-        Object[] args = {director, me, director, me, director, me, status, status, like, like, like};
+        Object[] args = {me, me, me, status, status, like, like, like};
         long total = db.count("SELECT COUNT(*) AS n " + from, args);
         List<Item> items = db.list("""
                 SELECT ec.employee_cycle_id, ec.progress_status, c.cycle_name, e.employee_code,
@@ -140,7 +140,7 @@ public class AppraisalService {
                            END) AS due_date
                 """ + from + """
                 ORDER BY ec.employee_cycle_id LIMIT ? OFFSET ?""",
-                        director, me, director, me, director, me,
+                        me, me, me,
                         status, status, like, like, like, size, (long) page * size)
                 .stream()
                 .map(r -> item(r, Stage.waitingFor(r.str("progress_status")).orElseThrow()))
@@ -180,6 +180,34 @@ public class AppraisalService {
         log.info("Employee appraisal draft {} updated employeeCycleId={} submit={}",
                 ec.num("employee_cycle_id"), ec.num("employee_cycle_id"), submit);
         return view(ec, Stage.SELF, false);
+    }
+
+    public void markGoalsComplete(long id) {
+        Row ec = employeeCycles.lock(id);
+        if (ec.num("employee_id") != currentUser.employeeId() || ec.date("removed_at") != null) {
+            throw EmployeeCycles.notFound();
+        }
+        if (!"ACTIVE".equals(ec.str("employment_status"))) {
+            throw new BusinessRuleException("Only active employees can complete goal setting");
+        }
+        if (!"LAUNCHED".equals(ec.str("cycle_status"))) {
+            throw new BusinessRuleException("Goal setting is only available in a launched cycle");
+        }
+        if (!goalSettingOpen(ec)) {
+            throw new BusinessRuleException("The goal-setting window is closed");
+        }
+        if (Boolean.TRUE.equals(goalSettingCompleted(ec))) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        db.update("""
+                UPDATE employee_cycle SET goal_setting_completed = TRUE, goal_setting_completed_at = ?,
+                    version = version + 1, modified_at = ?, modified_by = ?
+                WHERE employee_cycle_id = ? AND
+                    (goal_setting_completed IS NULL OR goal_setting_completed = FALSE)""",
+                now, now, currentUser.userId(), id);
+        audit.record("EMPLOYEE_CYCLE", id, "GOAL_SETTING_COMPLETE", currentUser.userId(), null);
     }
 
     public View saveReview(long id, Stage stage, ReviewRequest request, boolean submit) {
@@ -333,10 +361,7 @@ public class AppraisalService {
 
     /** Answers 404 (not 403) to strangers so that record ids cannot be probed. */
     private Row requireStage(Row ec, Stage stage) {
-        if (ec.num(stage.reviewerColumn) != currentUser.employeeId()
-                || ec.date("removed_at") != null
-                || (currentUser.isDirector() && stage != Stage.L3)
-                || (stage == Stage.L3 && !currentUser.isDirector())) {
+        if (ec.num(stage.reviewerColumn) != currentUser.employeeId() || ec.date("removed_at") != null) {
             throw EmployeeCycles.notFound();
         }
         return ec;
@@ -454,7 +479,18 @@ public class AppraisalService {
         return new View(id, ec.str("cycle_name"), ec.str("employee_code"), ec.str("employee_name"),
                 ec.str("progress_status"), showAll ? ec.dec("final_rating") : null,
                 deadlines, kpis, evaluations, viewer,
-                viewer != null && isOpen(ec, viewer), goalSettingOpen(ec));
+                viewer != null && isOpen(ec, viewer), goalSettingOpen(ec),
+                goalSettingCompleted(ec), ec.dateTime("goal_setting_completed_at"));
+    }
+
+    private static Boolean goalSettingCompleted(Row ec) {
+        Object value = ec.values().get("goal_setting_completed");
+        if (value == null) {
+            return null;
+        }
+        return value instanceof Boolean completed
+                ? completed
+                : ((Number) value).intValue() != 0;
     }
 }
 

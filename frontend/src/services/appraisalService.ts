@@ -35,6 +35,12 @@ export function getMyAppraisal(id: number) {
   return api<AppraisalView>(`/my/appraisals/${id}`);
 }
 
+export function markGoalsComplete(id: number) {
+  return api<void>(`/my/appraisals/${id}/goals-complete`, {
+    method: "POST",
+  });
+}
+
 export function getReview(id: number, stage: Stage) {
   return api<AppraisalView>(`/reviews/${id}/${stage}`);
 }

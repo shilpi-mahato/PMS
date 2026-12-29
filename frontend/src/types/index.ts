@@ -104,6 +104,8 @@ export interface AppraisalView {
   myStage: Stage | null;
   editable: boolean;
   goalSettingOpen: boolean;
+  goalSettingCompleted: boolean | null;
+  goalSettingCompletedAt: string | null;
 }
 
 export interface DepartmentOption {

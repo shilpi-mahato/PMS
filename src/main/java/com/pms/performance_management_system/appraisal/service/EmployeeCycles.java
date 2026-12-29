@@ -33,7 +33,8 @@ public class EmployeeCycles {
         return db.find("""
                 SELECT ec.*, c.status AS cycle_status, c.cycle_name, c.goal_setting_end, c.self_review_end,
                        c.l1_review_end, c.l2_review_end, c.l3_review_end,
-                       e.employee_code, CONCAT(e.first_name, ' ', e.last_name) AS employee_name
+                       e.employee_code, e.employment_status,
+                       CONCAT(e.first_name, ' ', e.last_name) AS employee_name
                 FROM employee_cycle ec
                 JOIN performance_cycle c ON c.cycle_id = ec.cycle_id
                 JOIN employee e ON e.employee_id = ec.employee_id

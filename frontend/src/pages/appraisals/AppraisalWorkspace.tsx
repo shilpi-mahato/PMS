@@ -14,6 +14,7 @@ import {
   listKpiRequests,
   listMyAppraisals,
   listPendingReviews,
+  markGoalsComplete,
   saveEvaluation,
 } from "@/services/appraisalService";
 import {
@@ -375,6 +376,21 @@ export function AppraisalWorkspace({
     }
   }
 
+  async function completeGoals() {
+    if (selectedId === null) return;
+    setBusy(true);
+    setError("");
+    try {
+      await markGoalsComplete(selectedId);
+      setView(await getMyAppraisal(selectedId));
+      setNotice("Goal setting marked complete.");
+    } catch (reason) {
+      setError(messageOf(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function changeScoringMethod(next: "KPI_WISE" | "OVERALL") {
     if (next === scoringMethod) return;
     const hasEntries =
@@ -729,12 +745,35 @@ export function AppraisalWorkspace({
                       </span>
                     </div>
                     {mode === "self" && view.goalSettingOpen && (
-                      <p className="inline-note" role="status">
-                        Goal setting remains open through its deadline.
-                        Self-review opens the following day; you can request an
-                        additional KPI during this window.
-                      </p>
+                      <div className="inline-note">
+                        <p>
+                          Goal setting remains open through its deadline.
+                          Self-review opens the following day; you can request
+                          an additional KPI during this window.
+                        </p>
+                        {view.goalSettingCompleted ? (
+                          <p role="status">Goals marked complete.</p>
+                        ) : (
+                          canEdit && (
+                            <button
+                              className={`secondary-button compact-button${busy ? " is-loading" : ""}`}
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void completeGoals()}
+                            >
+                              {busy ? "Saving…" : "Mark Goals Complete"}
+                            </button>
+                          )
+                        )}
+                      </div>
                     )}
+                    {mode === "self" &&
+                      !view.goalSettingOpen &&
+                      view.goalSettingCompleted && (
+                        <p className="inline-note" role="status">
+                          Goals marked complete.
+                        </p>
+                      )}
                     {mode === "self" && view.finalRating != null && (
                       <section
                         className="released-result"

@@ -17,6 +17,7 @@ class DeadlineJobTest {
         DeadlineService deadlines = mock(DeadlineService.class);
         SystemAuditorContext systemContext = mock(SystemAuditorContext.class);
         when(deadlines.openEmployeeCycles()).thenReturn(List.of(12L, 13L));
+        when(deadlines.goalSettingReminderEmployeeCycles()).thenReturn(List.of(14L));
         org.mockito.Mockito.doAnswer(invocation -> {
             ((Runnable) invocation.getArgument(0)).run();
             return null;
@@ -33,6 +34,8 @@ class DeadlineJobTest {
         order.verify(deadlines).openEmployeeCycles();
         order.verify(deadlines).remind(12L);
         order.verify(deadlines).remind(13L);
+        order.verify(deadlines).goalSettingReminderEmployeeCycles();
+        order.verify(deadlines).remindGoalSetting(14L);
         verify(systemContext).execute(org.mockito.ArgumentMatchers.any(Runnable.class));
     }
 
@@ -41,6 +44,7 @@ class DeadlineJobTest {
         DeadlineService deadlines = mock(DeadlineService.class);
         SystemAuditorContext systemContext = mock(SystemAuditorContext.class);
         when(deadlines.openEmployeeCycles()).thenReturn(List.of());
+        when(deadlines.goalSettingReminderEmployeeCycles()).thenReturn(List.of());
         org.mockito.Mockito.doAnswer(invocation -> {
             ((Runnable) invocation.getArgument(0)).run();
             return null;

@@ -1,6 +1,7 @@
 package com.pms.performance_management_system.appraisal.service;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -88,6 +89,7 @@ class DeadlineServiceTest {
         NotificationService notifications = mock(NotificationService.class);
         Row employeeCycle = employeeCycle("NOT_STARTED");
         when(employeeCycles.get(12L)).thenReturn(employeeCycle);
+        when(employeeCycles.lock(12L)).thenReturn(employeeCycle);
         when(employeeCycles.dueDate(employeeCycle, Stage.SELF)).thenReturn(LocalDate.of(2026, 12, 31));
         DeadlineService service = new DeadlineService(
                 db, employeeCycles, mock(AppraisalService.class), notifications, mock(AuditLog.class), CLOCK);
@@ -99,15 +101,77 @@ class DeadlineServiceTest {
                 "REMIND:12:SELF:2026-12-31:3");
     }
 
-    private static Row employeeCycle(String progressStatus) {
-        return new Row(Map.of(
+    @Test
+    void remindsIncompleteGoalSettingThreeDaysBeforeItsDeadline() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        NotificationService notifications = mock(NotificationService.class);
+        Row employeeCycle = employeeCycle("NOT_STARTED");
+        when(employeeCycles.lock(12L)).thenReturn(employeeCycle);
+        DeadlineService service = new DeadlineService(
+                db, employeeCycles, mock(AppraisalService.class), notifications, mock(AuditLog.class), CLOCK);
+
+        service.remindGoalSetting(12L);
+
+        verify(notifications).notify(7L, "GOAL_SETTING_REMINDER", "Goal-setting deadline approaching",
+                "Complete goal setting for Midyear by 2026-12-31.", 5L, 12L,
+                "GOAL_SETTING:12:2026-12-31:3");
+    }
+
+    @Test
+    void skipsGoalSettingReminderWhenAlreadyCompleteOrCycleClosed() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        NotificationService notifications = mock(NotificationService.class);
+        Row completed = new Row(Map.of(
                 "employee_cycle_id", 12L,
                 "cycle_id", 5L,
                 "cycle_status", "LAUNCHED",
-                "progress_status", progressStatus,
-                "employee_name", "Example Employee",
+                "progress_status", "NOT_STARTED",
                 "employee_id", 7L,
-                "self_reviewer_id", 7L
+                "employment_status", "ACTIVE",
+                "employee_name", "Example Employee",
+                "cycle_name", "Midyear",
+                "goal_setting_end", LocalDate.of(2026, 12, 31),
+                "goal_setting_completed", true
+        ));
+        Row closed = new Row(Map.of(
+                "employee_cycle_id", 13L,
+                "cycle_id", 5L,
+                "cycle_status", "RELEASED",
+                "progress_status", "NOT_STARTED",
+                "employee_id", 7L,
+                "employment_status", "ACTIVE",
+                "employee_name", "Example Employee",
+                "cycle_name", "Midyear",
+                "goal_setting_end", LocalDate.of(2026, 12, 31),
+                "goal_setting_completed", false
+        ));
+        when(employeeCycles.lock(12L)).thenReturn(completed);
+        when(employeeCycles.lock(13L)).thenReturn(closed);
+        DeadlineService service = new DeadlineService(
+                db, employeeCycles, mock(AppraisalService.class), notifications, mock(AuditLog.class), CLOCK);
+
+        service.remindGoalSetting(12L);
+        service.remindGoalSetting(13L);
+
+        verify(notifications, never()).notify(
+                anyLong(), anyString(), anyString(), anyString(), any(), any(), anyString());
+    }
+
+    private static Row employeeCycle(String progressStatus) {
+        return new Row(Map.ofEntries(
+                Map.entry("employee_cycle_id", 12L),
+                Map.entry("cycle_id", 5L),
+                Map.entry("cycle_status", "LAUNCHED"),
+                Map.entry("progress_status", progressStatus),
+                Map.entry("employee_name", "Example Employee"),
+                Map.entry("cycle_name", "Midyear"),
+                Map.entry("employee_id", 7L),
+                Map.entry("self_reviewer_id", 7L),
+                Map.entry("employment_status", "ACTIVE"),
+                Map.entry("goal_setting_end", LocalDate.of(2026, 12, 31)),
+                Map.entry("goal_setting_completed", false)
         ));
     }
 }
