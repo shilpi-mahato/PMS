@@ -1,5 +1,5 @@
 CREATE TEMPORARY TABLE v25_required_permission_guard (
-    is_complete TINYINT NOT NULL,
+    is_complete TINYINT NOT NULL PRIMARY KEY,
     CONSTRAINT chk_v25_required_permission_setup CHECK (is_complete = 1)
 );
 
