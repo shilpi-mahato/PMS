@@ -43,19 +43,23 @@ public class ReviewerService {
         boolean draft = "DRAFT".equals(cycle(cycleId, "").str("status"));
         String source = draft ? """
                 FROM employee e
+                JOIN designation d ON d.designation_id = e.designation_id
                 LEFT JOIN employee m ON m.employee_id = e.manager_id
                 LEFT JOIN cycle_reviewer_override o ON o.employee_id = e.employee_id AND o.cycle_id = ?
                 LEFT JOIN employee r1 ON r1.employee_id = COALESCE(o.l1_reviewer_id, e.tech_lead_id)
                 LEFT JOIN employee r2 ON r2.employee_id = COALESCE(o.l2_reviewer_id, e.manager_id)
                 LEFT JOIN employee r3 ON r3.employee_id = COALESCE(o.l3_reviewer_id, m.manager_id)
                 WHERE e.employment_status = 'ACTIVE' AND e.is_appraisal_exempt = FALSE
+                  AND d.designation_code <> 'DIRECTOR'
                 """ : """
                 FROM employee_cycle ec
                 JOIN employee e ON e.employee_id = ec.employee_id
+                JOIN designation d ON d.designation_id = e.designation_id
                 JOIN employee r1 ON r1.employee_id = ec.l1_reviewer_id
                 JOIN employee r2 ON r2.employee_id = ec.l2_reviewer_id
                 JOIN employee r3 ON r3.employee_id = ec.l3_reviewer_id
                 WHERE ec.cycle_id = ? AND ec.removed_at IS NULL
+                  AND d.designation_code <> 'DIRECTOR'
                 """;
         String like = "%" + q.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         String filter = """
@@ -116,9 +120,23 @@ public class ReviewerService {
 
     private void apply(Row cycle, long employeeId, long l1, long l2, long l3, String reason) {
         long cycleId = cycle.num("cycle_id");
+        if (db.count("""
+                SELECT COUNT(*) AS n
+                FROM employee e
+                JOIN designation d ON d.designation_id = e.designation_id
+                WHERE e.employee_id = ? AND d.designation_code = 'DIRECTOR'""", employeeId) > 0) {
+            throw new BusinessRuleException("The CEO does not receive an appraisal");
+        }
         List<Long> chain = List.of(l1, l2, l3);
         if (chain.stream().distinct().count() != 3 || chain.contains(employeeId)) {
             throw new BusinessRuleException("Reviewers must be three different people, not the employee");
+        }
+        if (db.count("""
+                SELECT COUNT(*) AS n
+                FROM employee e
+                JOIN designation d ON d.designation_id = e.designation_id
+                WHERE e.employee_id IN (?, ?) AND d.designation_code = 'DIRECTOR'""", l1, l2) > 0) {
+            throw new BusinessRuleException("The CEO can only be assigned as the L3 reviewer");
         }
         for (long reviewer : chain) {
             if (db.count("SELECT COUNT(*) AS n FROM employee WHERE employee_id = ? AND employment_status = 'ACTIVE'",

@@ -114,6 +114,7 @@ SPRING_MAIL_PASSWORD	SMTP password/app password	Keep secret
 Profiles
 - application.properties: shared configuration. Hibernate schema mode is validate; Flyway is enabled; SQL display is disabled; multipart upload limits are 2 MB.
 - application-dev.properties: development defaults for the local MySQL URL, local frontend CORS origin and application logging. Database username/password still come from environment variables.
+- Production uses the shared application.properties and should activate the `prod` profile in Railway. The first-admin bootstrap variables and behavior are documented in the root project's `PROJECT_DOCUMENTATION.md`.
 Activate the development profile with:
 $env:SPRING_PROFILES_ACTIVE = "dev"
 Do not use the development JWT fallback or development settings as production secrets/configuration.
@@ -176,11 +177,11 @@ An employee can request an additional KPI from the available options with a reas
 8.6 Deadlines and background processing
 The appraisal package contains deadline services and DeadlineJob. The job processes overdue workflow stages according to the configured business rules. Review deadline extensions and reopen actions are handled through cycle operations and are expected to be audited.
 8.7 HR release and cycle close
-The cycle operations API exposes release and close operations. Release is the transition that makes results available to employees; close makes the cycle read-only. Important: the currently supplied controller exposes an allowIncomplete query parameter defaulting to false. The precise release guard must be confirmed in CycleOperationsService and its tests. If the approved business rule is “release only after every eligible employee completes all required stages, including L3”, the backend service must enforce that rule unconditionally and must not permit a request parameter to bypass it. The frontend disabled state alone is insufficient.
+The cycle operations API exposes release and close operations. Release is the transition that makes results available to employees; close makes the cycle read-only. Release is enforced by the backend and cannot be bypassed with an `allowIncomplete` parameter. Every eligible employee must have submitted Self, L1, L2, and L3 evaluations with valid scores, and the final rating must match the L3 score. Incomplete or missed reviews block release with a conflict response identifying pending stages. The frontend also disables the release action while the cycle is not ready, but the backend remains authoritative.
 9. Scoring model
 The appraisal domain contains scoring functionality in appraisal/domain/Scoring.java and stage definitions in appraisal/domain/Stage.java. KPI-level ratings/comments are stored as evaluation data and scores are calculated by the domain/service layer.
 
-The original requirement defines category-level weighted scoring: average the KPI ratings in a category, multiply by that category's weightage, then sum the weighted category values and round to two decimal places. The later L3 enhancement adds an L3 scoring method. The configured method and evaluation-level data are represented by L3ScoringMethod and the V14/V19/V20 migrations. Consult the current service implementation and migration definitions for the exact selected L3 scoring behavior; do not infer it from the enum name alone.
+For KPI-wise scoring, average the KPI ratings in each category, multiply by that category's weightage, sum the category contributions, and round to two decimal places. L3 additionally supports `KPI_WISE` (default) and `OVERALL` scoring. The method is saved on the L3 evaluation; KPI-wise mode rates every KPI, while overall mode accepts one whole-number score and an overall comment. The frontend confirms before clearing the current method's entries when the reviewer switches modes.
 10. REST API reference
 Base URL: http://localhost:8080
 
@@ -376,8 +377,8 @@ Do not report tests as passing unless they have been run successfully in the cur
 This document is based on source inspection, not a running production environment. Before treating it as an operations manual, confirm:
 1. Exact role/authority names and endpoint-level authorization annotations in SecurityConfig and controllers.
 2. Exact DTO field definitions and example payloads for each API; use the request/response records in the controller and DTO packages as authoritative.
-3. Exact Stage enum string values and L3 scoring method semantics.
-4. Actual release guard in CycleOperationsService, particularly the allowIncomplete parameter and the required completion rule.
+3. The current stage values are `SELF`, `L1`, `L2`, and `L3`. L3 scoring supports `KPI_WISE` and `OVERALL`, with the selected method stored on the L3 evaluation.
+4. Reviewer defaults currently use Tech Lead for L1, reporting manager for L2, and manager's manager for L3. This differs from the original requirement's L1 reporting manager and L2 manager's manager; see the root project's `PROJECT_DOCUMENTATION.md`.
 5. Exact schema columns, indexes and constraints from all Flyway scripts.
 6. Actual test results, JaCoCo percentages and production build status from a fresh run.
 7. SMTP provider details, deployment port, database host and production CORS origins.

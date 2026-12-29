@@ -2,6 +2,7 @@ package com.pms.performance_management_system.appraisal.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -16,6 +17,7 @@ import com.pms.performance_management_system.common.exception_handling.BusinessR
 import com.pms.performance_management_system.common.security.CurrentUser;
 import com.pms.performance_management_system.notification.NotificationService;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -32,6 +34,28 @@ class LaunchServiceTest {
         assertThat(LaunchService.reviewerProblem(employee, active, Set.of(24L)))
                 .isEqualTo("The L3 reviewer must be the CEO");
         assertThat(LaunchService.reviewerProblem(employee, active, Set.of(23L))).isNull();
+        assertThat(LaunchService.reviewerProblem(employee, active, Set.of(21L, 23L)))
+                .isEqualTo("The CEO can only be assigned as the L3 reviewer");
+    }
+
+    @Test
+    void previewExcludesTheDirectorFromAppraisalSubjects() {
+        Db db = mock(Db.class);
+        when(db.find(contains("FROM performance_cycle"), eq(12L)))
+                .thenReturn(Optional.of(new Row(Map.of(
+                        "cycle_id", 12L,
+                        "review_period_end", LocalDate.of(2027, 3, 31)
+                ))));
+        when(db.list(contains("FROM employee e"), any(Object[].class))).thenReturn(java.util.List.of());
+        when(db.list(contains("SELECT e.employee_id, e.employment_status"), any(Object[].class)))
+                .thenReturn(java.util.List.of());
+        LaunchService service = new LaunchService(
+                db, mock(CurrentUser.class), mock(NotificationService.class), mock(AuditLog.class),
+                Clock.systemUTC());
+
+        service.preview(12L);
+
+        verify(db).list(contains("d.designation_code <> 'DIRECTOR'"), any(Object[].class));
     }
 
     @Test

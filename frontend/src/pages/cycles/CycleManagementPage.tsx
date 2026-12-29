@@ -982,8 +982,9 @@ function ReviewerAssignmentPanel({
                               {employees
                                 .filter(
                                   (employee) =>
-                                    name !== "l3" ||
-                                    employee.designationCode === "DIRECTOR",
+                                    name === "l3"
+                                      ? employee.designationCode === "DIRECTOR"
+                                      : employee.designationCode !== "DIRECTOR",
                                 )
                                 .filter(
                                   (employee) =>

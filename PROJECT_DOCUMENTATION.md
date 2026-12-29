@@ -158,7 +158,7 @@ Access is controlled by backend authorities and record ownership/assignment chec
 | HR/admin users | KPI library and mappings, employees/users (as authorized), cycle management, reviewer assignment, progress, deadlines, reopen, release, reports, audit |
 | Employee | Own appraisal, self-review, additional KPI request, released result |
 | Assigned reviewer | Reviews assigned employees at the active stage; eligible reviewers can decide additional KPI requests |
-| Director | Can act as an assigned reviewer; “My appraisals” is hidden and blocked by the backend |
+| Director / CEO | Is not an appraisal subject; may review only at L3. “My appraisals” is hidden and blocked by the backend. |
 
 Frontend areas include Dashboard, My appraisals, My reviews, Performance cycles, KPI library, Designation mapping, Reports, Employees, Users, Notifications, and Audit history. Available navigation depends on the signed-in user's authorities.
 
@@ -183,6 +183,8 @@ DRAFT -> LAUNCHED -> RELEASED -> CLOSED
 The schedule includes the review period, goal-setting end, self-review end, L1 end, L2 end, and L3 end dates. Goal setting, Self, L1, L2, and L3 deadlines must be strictly ordered. Cycles cannot overlap review periods. HR can preview inclusion, skipped employees, reviewer issues, and mapping errors before launching.
 
 Launch validates eligibility and reviewer/mapping requirements, snapshots the applicable data, creates employee-cycle records, queues launch notifications, and records the cycle action. Employees who joined less than 90 days before the review period ends are listed as skipped. Inactive employees are removed from running cycles by housekeeping while their records remain available for audit.
+
+Employees with the `DIRECTOR` designation (the CEO) are excluded as appraisal subjects. The CEO cannot be assigned as an L1 or L2 reviewer and is eligible only for L3. Existing historical employee-cycle data is not deleted or rewritten by this rule.
 
 ### Review sequence, editability, and scoring
 

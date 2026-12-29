@@ -63,6 +63,26 @@ class AppraisalL3ValidationTest {
     }
 
     @Test
+    void directorCannotOpenAnL1Review() {
+        Db db = mock(Db.class);
+        EmployeeCycles employeeCycles = mock(EmployeeCycles.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        AppraisalService service = service(db, employeeCycles, currentUser);
+        when(employeeCycles.get(12L)).thenReturn(new Row(Map.of(
+                "employee_cycle_id", 12L,
+                "l1_reviewer_id", 8L
+        )));
+        when(currentUser.employeeId()).thenReturn(8L);
+        when(currentUser.isDirector()).thenReturn(true);
+
+        assertThatThrownBy(() -> service.review(12L, Stage.L1))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Appraisal not found");
+
+        verifyNoInteractions(db);
+    }
+
+    @Test
     void nonDirectorDoesNotReceivePendingL3Reviews() {
         Db db = mock(Db.class);
         CurrentUser currentUser = mock(CurrentUser.class);
@@ -77,7 +97,25 @@ class AppraisalL3ValidationTest {
 
         assertThat(result.total()).isZero();
         verify(db).count(contains("? = TRUE AND ec.l3_reviewer_id = ?"), args.capture());
-        assertThat(args.getValue()).containsSubsequence(8L, 8L, false, 8L);
+        assertThat(args.getValue()).containsSubsequence(false, 8L, false, 8L, false, 8L);
+    }
+
+    @Test
+    void directorPendingQueueIncludesOnlyL3Assignments() {
+        Db db = mock(Db.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        AppraisalService service = service(db, mock(EmployeeCycles.class), currentUser);
+        when(currentUser.employeeId()).thenReturn(8L);
+        when(currentUser.isDirector()).thenReturn(true);
+        when(db.count(contains("COUNT(*)"), any(Object[].class))).thenReturn(0L);
+        when(db.list(contains("ec.l3_reviewer_id = ?"), any(Object[].class))).thenReturn(List.of());
+
+        var result = service.pendingReviews("", null, 0, 20);
+        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+
+        assertThat(result.total()).isZero();
+        verify(db).count(contains("? = FALSE AND ec.l1_reviewer_id = ?"), args.capture());
+        assertThat(args.getValue()).containsSubsequence(true, 8L, true, 8L, true, 8L);
     }
 
     @Test

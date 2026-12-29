@@ -26,6 +26,20 @@ import org.junit.jupiter.api.Test;
 class ReviewerServiceTest {
 
     @Test
+    void shouldExcludeTheCeoFromDraftAppraisalAssignments() {
+        Db db = mock(Db.class);
+        when(db.find(contains("FROM performance_cycle"), eq(5L)))
+                .thenReturn(Optional.of(new Row(Map.of("cycle_id", 5L, "status", "DRAFT"))));
+        ReviewerService service = new ReviewerService(
+                db, mock(CurrentUser.class), mock(NotificationService.class), mock(AuditLog.class),
+                Clock.systemUTC());
+
+        service.list(5L, "", 0, 20);
+
+        verify(db).list(contains("d.designation_code <> 'DIRECTOR'"), any(Object[].class));
+    }
+
+    @Test
     void shouldSaveOverrideAndAuditValidDraftReviewerAssignment() {
         Db db = mock(Db.class);
         CurrentUser currentUser = mock(CurrentUser.class);
@@ -89,6 +103,42 @@ class ReviewerServiceTest {
         assertThatThrownBy(() -> service.assign(5L, 20L, 21L, 22L, 23L, null))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("The L3 reviewer must be the CEO");
+
+        verify(db, never()).update(contains("cycle_reviewer_override"), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void shouldRejectTheCeoAsAnAppraisalSubject() {
+        Db db = mock(Db.class);
+        when(db.find(contains("FROM performance_cycle"), eq(5L)))
+                .thenReturn(Optional.of(new Row(Map.of("cycle_id", 5L, "status", "DRAFT"))));
+        when(db.count(contains("employee_id = ? AND d.designation_code = 'DIRECTOR'"), eq(20L)))
+                .thenReturn(1L);
+        ReviewerService service = new ReviewerService(
+                db, mock(CurrentUser.class), mock(NotificationService.class), mock(AuditLog.class),
+                Clock.systemUTC());
+
+        assertThatThrownBy(() -> service.assign(5L, 20L, 21L, 22L, 23L, null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The CEO does not receive an appraisal");
+
+        verify(db, never()).update(contains("cycle_reviewer_override"), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void shouldRejectTheCeoAsAnL1OrL2Reviewer() {
+        Db db = mock(Db.class);
+        when(db.find(contains("FROM performance_cycle"), eq(5L)))
+                .thenReturn(Optional.of(new Row(Map.of("cycle_id", 5L, "status", "DRAFT"))));
+        when(db.count(contains("employee_id IN (?, ?) AND d.designation_code = 'DIRECTOR'"), eq(21L), eq(22L)))
+                .thenReturn(1L);
+        ReviewerService service = new ReviewerService(
+                db, mock(CurrentUser.class), mock(NotificationService.class), mock(AuditLog.class),
+                Clock.systemUTC());
+
+        assertThatThrownBy(() -> service.assign(5L, 20L, 21L, 22L, 23L, null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("The CEO can only be assigned as the L3 reviewer");
 
         verify(db, never()).update(contains("cycle_reviewer_override"), org.mockito.ArgumentMatchers.any());
     }

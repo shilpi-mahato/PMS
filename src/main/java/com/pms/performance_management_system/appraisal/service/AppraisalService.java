@@ -119,14 +119,14 @@ public class AppraisalService {
                     END
                 WHERE c.status IN ('LAUNCHED', 'RELEASED') AND ec.removed_at IS NULL
                   AND ec.progress_status <> 'RELEASED' AND (
-                      (ec.l1_reviewer_id = ? AND ec.progress_status = 'SELF_SUBMITTED')
-                   OR (ec.l2_reviewer_id = ? AND ec.progress_status = 'L1_SUBMITTED')
+                      (? = FALSE AND ec.l1_reviewer_id = ? AND ec.progress_status = 'SELF_SUBMITTED')
+                   OR (? = FALSE AND ec.l2_reviewer_id = ? AND ec.progress_status = 'L1_SUBMITTED')
                    OR (? = TRUE AND ec.l3_reviewer_id = ? AND ec.progress_status = 'L2_SUBMITTED'))
                   AND (? IS NULL OR ec.progress_status = ?)
                   AND (c.cycle_name LIKE ? ESCAPE '!' OR e.employee_code LIKE ? ESCAPE '!'
                        OR CONCAT(e.first_name, ' ', e.last_name) LIKE ? ESCAPE '!')
                 """;
-        Object[] args = {me, me, director, me, status, status, like, like, like};
+        Object[] args = {director, me, director, me, director, me, status, status, like, like, like};
         long total = db.count("SELECT COUNT(*) AS n " + from, args);
         List<Item> items = db.list("""
                 SELECT ec.employee_cycle_id, ec.progress_status, c.cycle_name, e.employee_code,
@@ -140,7 +140,8 @@ public class AppraisalService {
                            END) AS due_date
                 """ + from + """
                 ORDER BY ec.employee_cycle_id LIMIT ? OFFSET ?""",
-                        me, me, director, me, status, status, like, like, like, size, (long) page * size)
+                        director, me, director, me, director, me,
+                        status, status, like, like, like, size, (long) page * size)
                 .stream()
                 .map(r -> item(r, Stage.waitingFor(r.str("progress_status")).orElseThrow()))
                 .toList();
@@ -334,6 +335,7 @@ public class AppraisalService {
     private Row requireStage(Row ec, Stage stage) {
         if (ec.num(stage.reviewerColumn) != currentUser.employeeId()
                 || ec.date("removed_at") != null
+                || (currentUser.isDirector() && stage != Stage.L3)
                 || (stage == Stage.L3 && !currentUser.isDirector())) {
             throw EmployeeCycles.notFound();
         }

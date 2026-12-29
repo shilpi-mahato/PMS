@@ -116,9 +116,11 @@ public class LaunchService {
                        COALESCE(o.l2_reviewer_id, e.manager_id) AS l2,
                        COALESCE(o.l3_reviewer_id, m.manager_id) AS l3
                 FROM employee e
+                JOIN designation d ON d.designation_id = e.designation_id
                 LEFT JOIN employee m ON m.employee_id = e.manager_id
                 LEFT JOIN cycle_reviewer_override o ON o.employee_id = e.employee_id AND o.cycle_id = ?
                 WHERE e.employment_status = 'ACTIVE' AND e.is_appraisal_exempt = FALSE
+                  AND d.designation_code <> 'DIRECTOR'
                 ORDER BY e.employee_code""" + lock, cycle.id("cycle_id"));
         Map<Long, Boolean> active = new HashMap<>();
         Set<Long> directors = new HashSet<>();
@@ -171,6 +173,9 @@ public class LaunchService {
         }
         if (!chain.stream().allMatch(id -> active.getOrDefault(id, false))) {
             return "A reviewer is inactive";
+        }
+        if (directors.contains(p.l1()) || directors.contains(p.l2())) {
+            return "The CEO can only be assigned as the L3 reviewer";
         }
         return directors.contains(p.l3()) ? null : "The L3 reviewer must be the CEO";
     }
